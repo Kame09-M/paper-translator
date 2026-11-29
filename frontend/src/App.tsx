@@ -401,7 +401,7 @@ export default function App() {
 
   const topbar = (
     <header className="topbar">
-      <span className="brand">Paper Reader</span>
+      <span className="brand">PaperNavi</span>
       <div className="topbar-actions">
         <UiLangSwitch uiLang={uiLang} setUiLang={setUiLang} t={t} />
         <Settings
@@ -425,7 +425,7 @@ export default function App() {
         {topbar}
 
         <main className="landing">
-          <h1>Paper Reader</h1>
+          <h1>PaperNavi</h1>
           <p className="lead">{t.appDescription}</p>
 
           <div className="card input-card">
