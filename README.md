@@ -13,6 +13,7 @@
 
 ## デモ動画・発表スライド
 
+- デモ動画（編集版 mp4、約6.5MB）: [docs/presentation/paper_translator_demo_merged.mp4](docs/presentation/paper_translator_demo_merged.mp4)（[リリース](https://github.com/Kame09-M/paper-translator/releases/download/demo-2026-11-22/paper_translator_demo_merged.mp4)にも添付）
 - デモ動画（スクリーンキャスト、約111MB）: [paper_translator_demo.webm](https://github.com/Kame09-M/paper-translator/releases/download/demo-2026-11-22/paper_translator_demo.webm)
 - 発表スライド（日本語）: [docs/presentation/paper_translator_slides.pptx](docs/presentation/paper_translator_slides.pptx)
 - 発表スライド（英語）: [docs/presentation/paper_translator_slides_en.pptx](docs/presentation/paper_translator_slides_en.pptx)
