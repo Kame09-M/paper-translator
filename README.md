@@ -1,7 +1,9 @@
-# paper-translator
+# PaperNavi
 
-専門用語の説明と要約を備えた、多言語対応の論文翻訳支援アプリ
-（Multilingual Paper Translation Assistant with Term Explanation and Summarization）
+要約と、論文の文脈に沿った用語説明で英語論文の読解を助けるアプリ（原文と訳文の対訳表示つき）
+（Paper reading assistant with structured summarization, context-aware term explanation and side-by-side translation）
+
+リポジトリ名は `paper-translator` のままです。
 
 英語論文（PDF）を、元のレイアウトを保ったまま日本語などに翻訳し、論文全体の要約と、
 読み手が選んだ語の「この論文での意味」の説明を付けて読解を助ける Web アプリです。
@@ -12,7 +14,8 @@
 ## デモ動画・発表スライド
 
 - デモ動画（スクリーンキャスト、約111MB）: [paper_translator_demo.webm](https://github.com/Kame09-M/paper-translator/releases/download/demo-2026-11-22/paper_translator_demo.webm)
-- 発表スライド: [docs/presentation/paper_translator_slides.pptx](docs/presentation/paper_translator_slides.pptx)
+- 発表スライド（日本語）: [docs/presentation/paper_translator_slides.pptx](docs/presentation/paper_translator_slides.pptx)
+- 発表スライド（英語）: [docs/presentation/paper_translator_slides_en.pptx](docs/presentation/paper_translator_slides_en.pptx)
 
 動画は GitHub の 100MB 制限を超えるため、[リリース](https://github.com/Kame09-M/paper-translator/releases/tag/demo-2026-11-22)に添付しています。
 
