@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SourceParagraph(BaseModel):
@@ -34,6 +34,19 @@ class ExportParagraph(BaseModel):
 class HistoryPair(BaseModel):
     source: str
     translation: str
+
+
+# 1回にまとめて訳す段落数の上限（画面は16段落ずつ送る。多すぎるとメモリと1回の待ち時間が増える）
+MAX_BATCH = 32
+
+
+class TranslateBatchRequest(BaseModel):
+    texts: list[str] = Field(..., min_length=1, max_length=MAX_BATCH)  # 原文の段落
+    target_lang: str
+
+
+class TranslateBatchResponse(BaseModel):
+    translations: list[str]  # texts と同じ順
 
 
 class TranslateParagraphRequest(BaseModel):

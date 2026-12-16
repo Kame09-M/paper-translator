@@ -6,7 +6,7 @@
 
 ```
 PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
-               ├─translate.py（直前の段落の原文と訳を履歴として渡す。用語集は使わない）──▶ 段落ごとの訳
+               ├─translate.py（16段落ずつまとめて訳す。直前の段落も用語集も渡さない）──▶ 段落ごとの訳
                └─summarize.py（論文全体を1回で Gemini に渡す）──▶ [研究背景]〜[結論] の要約
 
 語を選択 →「この用語のこの論文での意味を説明」──explain.py（選んだ位置の段落＋その語を含む段落）──▶ 説明
@@ -49,7 +49,8 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 - `apply_chat_template(messages, source_lang="en", target_lang="ja", context=...)`
 - 言語は言語コード（`ja`, `en`, `zh-hans` など全53言語。モデルカードの Supported Languages）
 - `glossary` 引数（用語集）もあるが、今は使わない（上の方針変更）
-- 前の段落は「履歴」として渡す（`user`=原文, `assistant`=訳）。訳語・文体がそろう。今は直前1段落
+- 前の段落を「履歴」として渡せる（`user`=原文, `assistant`=訳）。モデルカードでは訳語・文体がそろうとあるが、
+  評価で効果がなかったので画面は渡さない（下の「直前の段落を渡すのをやめた理由」）
 - `context`: 文字列。今は未使用（論文タイトルなどを入れる余地あり）
 - 入力全体＋出力で 32,768 トークン以内
 - モデルは環境変数 `PLAMO_MODEL`（既定 `pfnet/plamo-3-translate-2b`）
@@ -65,15 +66,17 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 
 型の正本は `backend/app/schemas.py` と `frontend/src/types.ts`。必ず同時に直す。
 
-翻訳は**1段落ずつ**呼ぶ。論文1本（約100段落）は T4 で約17分かかり、1回の呼び出しでは
-cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳せた段落から画面に出す。
+翻訳は**16段落ずつ**まとめて呼ぶ（`/api/translate-batch`）。論文1本を1回で訳すと時間がかかり、cloudflared の
+接続が切れる（約100秒）ため、1回を短くし、訳せた段落から画面に出す。まとめて生成すると GPU を効率よく使え、
+1段落ずつより数倍速い（下の実測）。
 
 | メソッド | パス | 入力 | 出力 | 時間の目安 |
 |---|---|---|---|---|
 | GET | `/api/health` | なし | `{status, mock}` | |
 | GET | `/api/fetch-pdf?url=…` | クエリ: `url`（arXiv の論文ページか PDF の URL） | PDF の中身（`application/pdf`、ファイル名はヘッダー `X-Filename`） | 数秒 |
 | POST | `/api/prepare` | multipart: `file`（PDF）, `target_lang`（言語コード、既定 `ja`） | `{target_lang, pages[], paragraphs[]}` | 数秒 |
-| POST | `/api/translate-paragraph` | JSON: `{text, target_lang, history[]}` | `{translation}` | 約10秒 |
+| POST | `/api/translate-batch` | JSON: `{texts[], target_lang}`（最大32段落） | `{translations[]}`（同じ順） | Mac で16段落あたり約10秒 |
+| POST | `/api/translate-paragraph` | JSON: `{text, target_lang, history[]}` | `{translation}` | 画面は使わない（比較用に残す） |
 | POST | `/api/summarize` | JSON: `{target_lang, paragraphs[]}`（原文） | `{summary}`（6項目のテキスト） | LLM API 次第 |
 | POST | `/api/explain` | JSON: `{term, target_lang, contexts[]}` | `{term, explanation}` | LLM API 次第 |
 | POST | `/api/export-pdf` | multipart: `file`（元の PDF）, `paragraphs`（`[{page, bbox, translation}]` の JSON 文字列） | 訳文を入れた PDF（`application/pdf`） | 数秒 |
@@ -93,8 +96,8 @@ cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳�
 - 翻訳の履歴: 画面がブラウザの IndexedDB に保存する（`frontend/src/history.ts`。元の PDF・段落・訳・要約・説明した語）。
   Colab のサーバーは止めると中身が消えるので、サーバーには置かない。訳が1段落増えるたびに保存し、入力画面の一覧から
   開ける（サーバーが止まっていても読める）。途中で止まった翻訳は「続きを翻訳」で残りだけ訳す。そのブラウザでだけ見られる
-- `history[]`: `{source, translation}`。直前の段落の原文と訳。画面が前の段落の結果を入れて送る
-- 画面の流れ: prepare → summarize を並行で開始 → translate-paragraph を段落順に呼ぶ
+- `history[]`（translate-paragraph の入力）: `{source, translation}`。直前の段落の原文と訳
+- 画面の流れ: prepare → summarize を並行で開始 → translate-batch に16段落ずつ順に送る
 - 語の選択: 原文は pdf.js のテキスト層、訳は重ねた訳文で選べる。選ぶとボタンが出る
 - `contexts[]`（explain の入力）: 画面が集める。選んだ位置の段落を先頭に、その語を原文か訳に含む段落を最大3つ。
   訳があれば「原文: … / 訳: …」の形（`frontend/src/selection.ts` の `buildContexts`）
@@ -140,12 +143,31 @@ cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳�
 - fp16 と bf16 で訳はほぼ同じ（5段落中1か所の語の違いだけ）、速さも同じ（約 2.3 秒/段落）なので fp16 にした
 - 訳は Colab（T4, fp16）と同じ傾向の自然な日本語（例: 「第31回ニューラル情報処理システム会議（NIPS 2017）、
   米国カリフォルニア州ロングビーチ。」）
-- これ以上速くするなら、複数の段落をまとめて生成する（バッチ）。ただし直前の段落の訳を履歴に渡す今の作りとは
-  両立しにくい（未実装）
+- 上は直前の段落を履歴に渡し、1段落ずつ訳していたときの数字
+
+## まとめて訳す（バッチ）（2026-12-16, 同じ Mac）
+
+- 長さをそろえるため左に pad を詰め、attention_mask で無視させる（tokenizer の `padding_side` も `left`）。
+  `modeling_plamo.py` の位置は pad を数えずに振られないが、RoPE は相対位置なので影響しない見込みで、実際に
+  32段落を1つずつ訳したものと比べて、8・16段落ずつでは32段落とも同じ訳、4段落ずつでは31段落が同じだった
+  （fp16 の計算順の違いで1段落だけ変わった）
+- 履歴なしで 32 段落: 1つずつ 3.08 秒/段落、4つずつ 1.66、8つずつ 1.15、16つずつ 0.91
+- 画面から論文1本（82段落）: 8段落ずつで約 83 秒、16段落ずつで約 50 秒以内（1つずつ・履歴ありは約 145 秒）。
+  16 にした。1回の待ちが長くなるので、最初の訳が出るまで約 10 秒かかる
+
+## 直前の段落を渡すのをやめた理由（2026-12-16）
+
+評価ノートブック（ブランチ `feat/eval-translation` の `notebooks/eval_translation.ipynb`、Mac の MPS）の結果:
+
+- FLORES-200 英→日 204 文: 履歴なし BLEU 36.5 / chrF 44.5、履歴あり BLEU 36.4 / chrF 44.2。
+  履歴ありが良かった割合はブートストラップで BLEU 0.39 / chrF 0.21 で、良くなったとは言えない
+- 論文（1706.03762 の 20 段落）で訳語のそろい方は、履歴ありの方がむしろばらついた
+  （self-attention: なし 83% / あり 33%、attention: なし 100% / あり 70%。encoder・decoder はどちらも 100%）
+- 件数が少なく自動指標だけの簡易評価なので、「効果は見られなかった」まで。渡さないとまとめて訳せて数倍速いので、渡さない
 
 ## 評価
 
-簡易でよい。用語集をやめたので、評価の観点は要相談（例: 文脈（直前の段落）あり／なしの訳の比較、
+簡易でよい。文脈（直前の段落）あり／なしの比較は済んだ（上の「直前の段落を渡すのをやめた理由」）。ほかの観点は要相談（例: 
 要約が6項目・各300字以内に収まるか、選んだ語の説明がその論文での意味になっているかを数語で目視）。
 
 ## 対象外

@@ -71,6 +71,8 @@ const ja = {
   jumpToPage: 'ページへ移動',
   page: (n: number) => `${n} ページ`,
   selectHint: '語を選択すると、その語のこの論文での意味を説明します',
+  batchNotSupported:
+    'このサーバーはまとめて訳す API に対応していません。サーバーを新しい版で起動し直してください。',
   downloadPdf: '訳文PDFをダウンロード',
   downloadingPdf: 'PDF を作成中…',
   downloadPdfTitle: '訳し終えた段落を訳文に置き換えた PDF を保存します（翻訳の途中でも保存できます）',
@@ -176,6 +178,8 @@ const en: Messages = {
   jumpToPage: 'Go to page',
   page: (n: number) => `Page ${n}`,
   selectHint: 'Select a word to see what it means in this paper',
+  batchNotSupported:
+    'This server does not support batch translation. Restart the server with the latest version.',
   downloadPdf: 'Download translated PDF',
   downloadingPdf: 'Creating PDF…',
   downloadPdfTitle:

@@ -3,7 +3,7 @@ import ParallelView from './ParallelView'
 import PdfPages from './PdfPages'
 import SummaryView from './SummaryView'
 import TermPanel from './TermPanel'
-import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateParagraph } from './api'
+import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateBatch } from './api'
 import { addPaper, deletePaper, listPapers, loadFile, updatePaper, type PaperRecord } from './history'
 import { loadUiLang, MESSAGES, saveUiLang, type Messages, type UiLang } from './i18n'
 import { LANGUAGES, langLabel } from './languages'
@@ -66,6 +66,9 @@ const isHttpUrl = (s: string) => {
     return false
   }
 }
+
+// 1回にまとめて訳す段落数。16 で1つずつの3倍以上速く、訳は変わらない（docs/DESIGN.md）
+const BATCH_SIZE = 16
 
 type Stage = 'idle' | 'fetching' | 'preparing' | 'translating' | 'done' | 'error'
 type Tab = 'summary' | 'full' | 'terms'
@@ -361,31 +364,29 @@ export default function App() {
       })
   }
 
-  /** まだ訳していない段落を1つずつ訳す。直前の段落の原文と訳を履歴として渡す */
+  /** まだ訳していない段落を、BATCH_SIZE 個ずつまとめて順に訳す（直前の段落は渡さない） */
   async function translateRest(
     prepared: PrepareResponse,
     current: (string | null)[],
     controller: AbortController,
   ) {
-    let prev: { source: string; translation: string } | null = null
-    for (const [i, p] of prepared.paragraphs.entries()) {
-      const have = current[i]
-      if (have != null) {
-        prev = { source: p.source, translation: have }
-        continue
-      }
+    const todo = prepared.paragraphs.filter((p) => current[p.id] == null)
+    for (let k = 0; k < todo.length; k += BATCH_SIZE) {
+      const chunk = todo.slice(k, k + BATCH_SIZE)
       try {
-        const res = await translateParagraph(
+        const res = await translateBatch(
           apiUrl,
-          { text: p.source, target_lang: prepared.target_lang, history: prev ? [prev] : [] },
+          { texts: chunk.map((p) => p.source), target_lang: prepared.target_lang },
           controller.signal,
         )
         if (controller.signal.aborted) return
-        setTranslations((ts) => ts.map((tr, j) => (j === i ? res.translation : tr)))
-        prev = { source: p.source, translation: res.translation }
+        const got = new Map(chunk.map((p, j) => [p.id, res.translations[j] ?? null]))
+        setTranslations((ts) => ts.map((tr, i) => got.get(i) ?? tr))
       } catch (e) {
         if (controller.signal.aborted) return
-        setError(`${t.translateFailed(i + 1)} ${friendlyError(e, t)}`)
+        const status = (e as { status?: number })?.status
+        const detail = status === 404 || status === 405 ? t.batchNotSupported : friendlyError(e, t)
+        setError(`${t.translateFailed(chunk[0].id + 1)} ${detail}`)
         setStage('error')
         return
       }

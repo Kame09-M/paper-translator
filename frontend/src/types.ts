@@ -30,6 +30,15 @@ export interface HistoryPair {
   translation: string
 }
 
+export interface TranslateBatchRequest {
+  texts: string[] // 原文の段落（最大32。画面は16個ずつ送る）
+  target_lang: string
+}
+
+export interface TranslateBatchResponse {
+  translations: string[] // texts と同じ順
+}
+
 export interface TranslateParagraphRequest {
   text: string
   target_lang: string

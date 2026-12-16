@@ -3,7 +3,7 @@
 画面側の流れ:
 1. POST /api/prepare で段落（ページ番号・位置つき）を受け取る
 2. POST /api/summarize を並行して呼ぶ（[研究背景]〜[結論] の要約）
-3. POST /api/translate-paragraph を段落ごとに順に呼ぶ（直前の段落の原文と訳を history に入れる）
+3. POST /api/translate-batch に段落を16個ずつ順に送る（直前の段落は渡さない）
 4. 読み手が語を選んだら POST /api/explain で、その論文での意味を説明する
 5. 「訳文PDFをダウンロード」で POST /api/export-pdf に元の PDF と訳を送り、訳を入れた PDF を受け取る
 
@@ -34,6 +34,8 @@ from app.schemas import (
     SourceParagraph,
     SummarizeRequest,
     SummarizeResponse,
+    TranslateBatchRequest,
+    TranslateBatchResponse,
     TranslateParagraphRequest,
     TranslateParagraphResponse,
 )
@@ -110,6 +112,13 @@ def export_pdf(file: UploadFile = File(...), paragraphs: str = Form(...)) -> Res
     return Response(content=data, media_type="application/pdf")
 
 
+@app.post("/api/translate-batch", response_model=TranslateBatchResponse)
+def translate_batch(req: TranslateBatchRequest) -> TranslateBatchResponse:
+    texts = translate.translate_batch(req.texts, req.target_lang)
+    return TranslateBatchResponse(translations=texts)
+
+
+# 1段落ずつ（直前の段落を履歴に渡せる）。画面は使わなくなったが、評価・比較のために残す
 @app.post("/api/translate-paragraph", response_model=TranslateParagraphResponse)
 def translate_paragraph(req: TranslateParagraphRequest) -> TranslateParagraphResponse:
     text = translate.translate_paragraph(

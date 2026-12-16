@@ -6,6 +6,9 @@
 - context は文字列（周辺の文や状況の説明）
 - 前の段落の原文と訳を user / assistant の履歴として渡すと、訳語や文体がそろう
 - 入力全体＋出力で 32,768 トークン以内
+
+アプリは直前の段落を渡さず、複数の段落をまとめて（バッチで）訳す（translate_batch）。
+評価で直前の段落を渡しても訳は良くならず、まとめると数倍速いため（docs/DESIGN.md）。
 """
 
 from __future__ import annotations
@@ -118,6 +121,46 @@ def _generate_locked(tokenizer, model, messages, target_lang, context, max_new_t
     return tokenizer.decode(
         output[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True
     ).strip()
+
+
+def translate_batch(texts: list[str], target_lang: str) -> list[str]:
+    """複数の段落をまとめて訳す（履歴なし）。1つずつ訳すのと同じ訳になる（docs/DESIGN.md）。"""
+    if is_mock():
+        return [f"[{target_lang}] {t}" for t in texts]
+    if not texts:
+        return []
+    with _generate_lock:
+        tokenizer, model = _load()
+        return _generate_batch_locked(tokenizer, model, texts, target_lang)
+
+
+def _generate_batch_locked(tokenizer, model, texts: list[str], target_lang: str) -> list[str]:
+    import torch
+
+    ids = [
+        tokenizer.apply_chat_template(
+            [{"role": "user", "content": t}],
+            source_lang="en",
+            target_lang=target_lang,
+            add_generation_prompt=True,
+            return_dict=True,
+        )["input_ids"]
+        for t in texts
+    ]
+    # 長さをそろえるため左に詰め物（pad）をし、attention_mask で無視させる
+    # （tokenizer の padding_side も left）
+    pad = tokenizer.pad_token_id
+    width = max(len(i) for i in ids)
+    input_ids = torch.tensor([[pad] * (width - len(i)) + i for i in ids], device=model.device)
+    mask = torch.tensor([[0] * (width - len(i)) + [1] * len(i) for i in ids], device=model.device)
+    output = model.generate(
+        input_ids=input_ids,
+        attention_mask=mask,
+        do_sample=False,
+        max_new_tokens=MAX_NEW_TOKENS,
+        pad_token_id=pad,
+    )
+    return [tokenizer.decode(o[width:], skip_special_tokens=True).strip() for o in output]
 
 
 def translate_text(text: str, target_lang: str, context: str | None = None) -> str:

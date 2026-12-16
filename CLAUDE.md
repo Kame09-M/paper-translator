@@ -19,7 +19,8 @@
 
 ## 約束
 - API の型は backend/app/schemas.py と frontend/src/types.ts を必ず同時に直す
-- 翻訳は PLaMo 3 Translate（既存モデル、学習はしない）。用語集は使わず、直前の段落を履歴として渡す。
+- 翻訳は PLaMo 3 Translate（既存モデル、学習はしない）。用語集も直前の段落も渡さず、16段落ずつまとめて訳す
+  （直前の段落は評価で効果がなかった。docs/DESIGN.md）。
   モデルカードに書かれていないことは推測せず、確認する
 - 要約・用語説明は Gemini（llm.py）。GEMINI_API_KEY が無ければダミー
 - 言語は言語コード（ja, en など）で渡す。PLaMo の使い方は docs/DESIGN.md にまとめた（モデルカード確認済み）
