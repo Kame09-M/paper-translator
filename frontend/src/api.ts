@@ -6,6 +6,8 @@ import type {
   PrepareResponse,
   SummarizeRequest,
   SummarizeResponse,
+  TranslateBatchRequest,
+  TranslateBatchResponse,
   TranslateParagraphRequest,
   TranslateParagraphResponse,
 } from './types'
@@ -59,6 +61,15 @@ export async function prepare(
   form.append('file', file)
   form.append('target_lang', targetLang)
   return parse(await fetch(join(baseUrl, '/api/prepare'), { method: 'POST', body: form }))
+}
+
+/** 複数の段落をまとめて訳す（Mac の MPS で16段落あたり約10秒） */
+export function translateBatch(
+  baseUrl: string,
+  req: TranslateBatchRequest,
+  signal?: AbortSignal,
+): Promise<TranslateBatchResponse> {
+  return postJson(baseUrl, '/api/translate-batch', req, signal)
 }
 
 /** 1段落を訳す（本番で約10秒） */

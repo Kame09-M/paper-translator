@@ -59,6 +59,20 @@ def test_translate_paragraph_history_is_optional():
     assert res.status_code == 200, res.text
 
 
+def test_translate_batch_keeps_order():
+    texts = ["First.", "Second paragraph.", "Third."]
+    res = client.post("/api/translate-batch", json={"texts": texts, "target_lang": "ja"})
+    assert res.status_code == 200, res.text
+    assert res.json()["translations"] == [f"[ja] {t}" for t in texts]
+
+
+def test_translate_batch_rejects_empty_and_too_many():
+    empty = {"texts": [], "target_lang": "ja"}
+    assert client.post("/api/translate-batch", json=empty).status_code == 422
+    many = {"texts": ["a"] * 33, "target_lang": "ja"}
+    assert client.post("/api/translate-batch", json=many).status_code == 422
+
+
 def test_summarize():
     res = client.post(
         "/api/summarize",
