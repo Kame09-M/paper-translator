@@ -76,6 +76,7 @@ cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳�
 | POST | `/api/translate-paragraph` | JSON: `{text, target_lang, history[]}` | `{translation}` | 約10秒 |
 | POST | `/api/summarize` | JSON: `{target_lang, paragraphs[]}`（原文） | `{summary}`（6項目のテキスト） | LLM API 次第 |
 | POST | `/api/explain` | JSON: `{term, target_lang, contexts[]}` | `{term, explanation}` | LLM API 次第 |
+| POST | `/api/export-pdf` | multipart: `file`（元の PDF）, `paragraphs`（`[{page, bbox, translation}]` の JSON 文字列） | 訳文を入れた PDF（`application/pdf`） | 数秒 |
 
 - `fetch-pdf`: URL から読むときに使う。ブラウザからは CORS で多くの論文サイトの PDF を直接取れない
   （2026-11-22 に調べた範囲では arXiv だけが許可）ので、サーバーが代わりに取り、画面はそれを `/api/prepare` に渡す。
@@ -86,6 +87,12 @@ cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳�
 - `paragraphs[]`（prepare の出力）: `{id, source, page, bbox}`。`bbox` は `[x0, y0, x1, y1]`（pt、ページ左上が原点）
 - 段落は PyMuPDF のテキストブロック。訳すのは文章のブロックだけ（見出し・表・数式・著者欄・References 以降は含めない）
 - 画面は元の PDF を pdf.js で描き、段落の位置に訳を重ねる（図・表・数式は原文ページのまま残る）
+- `export-pdf`: 「訳文PDFをダウンロード」で使う。サーバーは PDF も訳も覚えていないので、画面が元の PDF と
+  訳し終えた段落を送る。段落の位置の原文の文字を消し、同じ枠に訳文を入れる（枠に入らなければ文字を小さくする。
+  `services/pdf.py` の `render_translated`）。未翻訳の段落と図・表・数式・見出しは原文のまま
+- 翻訳の履歴: 画面がブラウザの IndexedDB に保存する（`frontend/src/history.ts`。元の PDF・段落・訳・要約・説明した語）。
+  Colab のサーバーは止めると中身が消えるので、サーバーには置かない。訳が1段落増えるたびに保存し、入力画面の一覧から
+  開ける（サーバーが止まっていても読める）。途中で止まった翻訳は「続きを翻訳」で残りだけ訳す。そのブラウザでだけ見られる
 - `history[]`: `{source, translation}`。直前の段落の原文と訳。画面が前の段落の結果を入れて送る
 - 画面の流れ: prepare → summarize を並行で開始 → translate-paragraph を段落順に呼ぶ
 - 語の選択: 原文は pdf.js のテキスト層、訳は重ねた訳文で選べる。選ぶとボタンが出る

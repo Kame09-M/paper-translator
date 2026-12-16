@@ -5,6 +5,7 @@
 2. POST /api/summarize を並行して呼ぶ（[研究背景]〜[結論] の要約）
 3. POST /api/translate-paragraph を段落ごとに順に呼ぶ（直前の段落の原文と訳を history に入れる）
 4. 読み手が語を選んだら POST /api/explain で、その論文での意味を説明する
+5. 「訳文PDFをダウンロード」で POST /api/export-pdf に元の PDF と訳を送り、訳を入れた PDF を受け取る
 
 URL から読むときは、先に GET /api/fetch-pdf で PDF を受け取り、1 の /api/prepare に渡す
 （ブラウザからは CORS で多くの論文サイトの PDF を直接取れないため、サーバーが代わりに取る）
@@ -12,6 +13,7 @@ URL から読むときは、先に GET /api/fetch-pdf で PDF を受け取り、
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Optional
@@ -24,6 +26,7 @@ from app.config import is_mock
 from app.schemas import (
     ExplainRequest,
     ExplainResponse,
+    ExportParagraph,
     HealthResponse,
     PageSize,
     PrepareResponse,
@@ -78,6 +81,28 @@ def fetch_pdf(url: str = Query(..., max_length=2048)) -> Response:
         media_type="application/pdf",
         headers={"X-Filename": name, "Access-Control-Expose-Headers": "X-Filename"},
     )
+
+
+@app.post("/api/export-pdf")
+def export_pdf(file: UploadFile = File(...), paragraphs: str = Form(...)) -> Response:
+    """元の PDF の段落を訳文に置き換えた PDF を返す。
+
+    サーバーは PDF も訳も覚えていないので、画面が両方を送る。paragraphs は
+    `[{page, bbox, translation}]` の JSON 文字列（訳し終えた段落だけ。残りは原文のまま）。
+    """
+    try:
+        items = [ExportParagraph(**p) for p in json.loads(paragraphs)]
+        if any(len(p.bbox) != 4 for p in items):
+            raise ValueError("bbox は4つの数")
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=f"paragraphs の形式が違います: {e}") from e
+    try:
+        data = pdf.render_translated(
+            file.file.read(), [(p.page, tuple(p.bbox), p.translation) for p in items]
+        )
+    except Exception as e:  # 壊れたPDFなど
+        raise HTTPException(status_code=400, detail=f"PDF を作れませんでした: {e}") from e
+    return Response(content=data, media_type="application/pdf")
 
 
 @app.post("/api/translate-paragraph", response_model=TranslateParagraphResponse)

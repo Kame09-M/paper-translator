@@ -47,6 +47,19 @@ const ja = {
   translateStopped: (done: number, total: number) => `翻訳を中断（${done} / ${total} 段落）`,
   mockChip: 'MOCK: ダミー翻訳',
   loadAnother: '別の論文を読み込む',
+  resume: '続きを翻訳',
+  // 履歴
+  historyTitle: '翻訳の履歴',
+  historyNote:
+    'このブラウザに保存されています（サーバーが止まっていても読めます）。別のPCやブラウザからは見られません。',
+  historyProgress: (done: number, total: number) =>
+    done === total ? `${total} 段落` : `${done} / ${total} 段落（途中）`,
+  historyDelete: '履歴から削除',
+  historyConfirmDelete: (name: string) => `「${name}」を履歴から削除しますか？`,
+  historyOpenFailed: '履歴の PDF を開けませんでした。',
+  historyFailed:
+    'この論文を履歴に保存できませんでした（ブラウザの保存領域が使えないか、容量が足りません）。この画面を閉じるまでは読めます。',
+  summaryNotSaved: '要約は保存されていません。',
   confirmAbort: '翻訳を中止して、別の論文を読み込みますか？',
   tabSummary: '論文の要約',
   tabSummaryLoading: '論文の要約（生成中）',
@@ -58,6 +71,12 @@ const ja = {
   jumpToPage: 'ページへ移動',
   page: (n: number) => `${n} ページ`,
   selectHint: '語を選択すると、その語のこの論文での意味を説明します',
+  downloadPdf: '訳文PDFをダウンロード',
+  downloadingPdf: 'PDF を作成中…',
+  downloadPdfTitle: '訳し終えた段落を訳文に置き換えた PDF を保存します（翻訳の途中でも保存できます）',
+  downloadFailed: '訳文の PDF を作れませんでした。',
+  downloadNotSupported:
+    'このサーバーは訳文 PDF のダウンロードに対応していません。サーバー（Colab）を新しい版で起動し直してください。',
   pdfHint:
     '左が原文、右が段落の位置に訳を重ねたページです。段落にマウスを乗せると、反対側の同じ段落が光ります。',
   explainButton: (term: string) => `「${term}」のこの論文での意味を説明`,
@@ -134,6 +153,18 @@ const en: Messages = {
   translateStopped: (done: number, total: number) => `Stopped (${done} / ${total} paragraphs)`,
   mockChip: 'MOCK: dummy translation',
   loadAnother: 'Load another paper',
+  resume: 'Translate the rest',
+  historyTitle: 'History',
+  historyNote:
+    'Saved in this browser (readable even when the server is down). Not visible from other computers or browsers.',
+  historyProgress: (done: number, total: number) =>
+    done === total ? `${total} paragraphs` : `${done} / ${total} paragraphs (incomplete)`,
+  historyDelete: 'Remove from history',
+  historyConfirmDelete: (name: string) => `Remove "${name}" from the history?`,
+  historyOpenFailed: 'Could not open the PDF from the history.',
+  historyFailed:
+    'Could not save this paper to the history (browser storage is unavailable or full). You can keep reading until you close this page.',
+  summaryNotSaved: 'The summary was not saved.',
   confirmAbort: 'Stop translating and load another paper?',
   tabSummary: 'Summary',
   tabSummaryLoading: 'Summary (generating)',
@@ -145,6 +176,13 @@ const en: Messages = {
   jumpToPage: 'Go to page',
   page: (n: number) => `Page ${n}`,
   selectHint: 'Select a word to see what it means in this paper',
+  downloadPdf: 'Download translated PDF',
+  downloadingPdf: 'Creating PDF…',
+  downloadPdfTitle:
+    'Save a PDF with the translated paragraphs in place (works while translation is still running)',
+  downloadFailed: 'Could not create the translated PDF.',
+  downloadNotSupported:
+    'This server does not support downloading the translated PDF. Restart the server (Colab) with the latest version.',
   pdfHint:
     'Left: original page. Right: the same page with translations over each paragraph. Hover a paragraph to highlight its counterpart.',
   explainButton: (term: string) => `Explain “${term}” in this paper`,

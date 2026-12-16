@@ -6,6 +6,7 @@ PyMuPDF のテキストブロックを段落とみなす。2段組の左右の�
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 
@@ -136,3 +137,40 @@ def _remaining_pages(doc: fitz.Document, start: int) -> list[Page]:
 
 def extract_paragraphs(pdf_bytes: bytes) -> list[str]:
     return [p.text for p in extract_layout(pdf_bytes)[1]]
+
+
+# 訳文の文字の大きさ（pt）。画面（frontend/src/PdfPages.tsx）と同じで、枠に入らなければ小さくする
+EXPORT_FONT_PT = 10
+EXPORT_CSS = (
+    f"* {{font-family: serif; font-size: {EXPORT_FONT_PT}pt; line-height: 1.35; "
+    "text-align: justify; color: #1f2328;}"
+)
+
+
+def render_translated(
+    pdf_bytes: bytes, items: list[tuple[int, tuple[float, float, float, float], str]]
+) -> bytes:
+    """元の PDF の段落を訳文に置き換えた PDF を返す（ダウンロード用）。
+
+    items は (ページ番号, 段落の位置, 訳文)。渡さなかった段落（未翻訳）と、図・表・数式・見出しは
+    原文のまま残る。原文の文字は消してから訳文を入れるので、できた PDF で検索・コピーできるのは
+    訳文だけになる。
+    日本語・中国語・韓国語の文字は PyMuPDF に入っているフォントで出る。
+    """
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    by_page: dict[int, list[tuple[fitz.Rect, str]]] = {}
+    for page_no, bbox, text in items:
+        if 0 <= page_no < len(doc) and text.strip():
+            by_page.setdefault(page_no, []).append((fitz.Rect(bbox), text.strip()))
+    for page_no, blocks in by_page.items():
+        page = doc[page_no]
+        for rect, _ in blocks:
+            page.add_redact_annot(rect, fill=(1, 1, 1))
+        # 段落に重なる図や罫線は消さない（消すのは文字だけ）
+        page.apply_redactions(
+            images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE
+        )
+        for rect, text in blocks:
+            page.insert_htmlbox(rect, html.escape(text), css=EXPORT_CSS, scale_low=0)
+    doc.subset_fonts()  # 使った文字だけ残す（しないと CJK フォントが丸ごと入り 10 MB を超える）
+    return doc.tobytes(garbage=3, deflate=True)

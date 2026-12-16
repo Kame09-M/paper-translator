@@ -3,7 +3,8 @@ import ParallelView from './ParallelView'
 import PdfPages from './PdfPages'
 import SummaryView from './SummaryView'
 import TermPanel from './TermPanel'
-import { explainTerm, fetchPdf, health, prepare, summarize, translateParagraph } from './api'
+import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateParagraph } from './api'
+import { addPaper, deletePaper, listPapers, loadFile, updatePaper, type PaperRecord } from './history'
 import { loadUiLang, MESSAGES, saveUiLang, type Messages, type UiLang } from './i18n'
 import { LANGUAGES, langLabel } from './languages'
 import { buildContexts, paragraphAtSelection } from './selection'
@@ -171,6 +172,13 @@ export default function App() {
   const [summaryError, setSummaryError] = useState('')
   const [stage, setStage] = useState<Stage>('idle')
   const [error, setError] = useState('')
+  const [exporting, setExporting] = useState(false)
+
+  // 履歴（このブラウザの IndexedDB）。paperRef は表示中の論文の、履歴での id など
+  const [history, setHistory] = useState<PaperRecord[]>([])
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const paperRef = useRef<Pick<PaperRecord, 'id' | 'name' | 'url' | 'createdAt'> | null>(null)
+  const savedRef = useRef('') // 最後に保存した中身（同じ中身を書き直さないため）
 
   const [tab, setTab] = useState<Tab>('full')
   const [view, setView] = useState<'parallel' | 'pdf'>('pdf')
@@ -223,6 +231,27 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  const refreshHistory = useCallback(() => {
+    listPapers()
+      .then(setHistory)
+      .catch(() => setHistory([])) // IndexedDB が使えないブラウザでは履歴なしで動く
+  }, [])
+
+  useEffect(refreshHistory, [refreshHistory])
+
+  // 訳・要約・用語が増えるたびに履歴へ保存する（翻訳の途中で閉じても、そこまでは残る）
+  useEffect(() => {
+    const meta = paperRef.current
+    if (!doc || !meta) return
+    const doneTerms = terms.filter((x) => x.status === 'done')
+    const snapshot = JSON.stringify([translations, summary, doneTerms])
+    if (snapshot === savedRef.current) return
+    savedRef.current = snapshot
+    updatePaper({ ...meta, updatedAt: Date.now(), doc, translations, summary, terms: doneTerms }).catch(() =>
+      setHistoryFailed(true),
+    )
+  }, [doc, translations, summary, terms])
 
   function pickFile(f: File | null | undefined) {
     if (!f) return
@@ -287,13 +316,34 @@ export default function App() {
       return
     }
     if (controller.signal.aborted) return
+    const untranslated = prepared.paragraphs.map(() => null)
+    const meta = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: pdfFile.name,
+      url: inputMode === 'url' ? url.trim() : '',
+      createdAt: Date.now(),
+    }
+    paperRef.current = meta
+    savedRef.current = JSON.stringify([untranslated, '', []])
+    setHistoryFailed(false)
+    addPaper(
+      { ...meta, updatedAt: meta.createdAt, doc: prepared, translations: untranslated, summary: '', terms: [] },
+      pdfFile,
+    ).catch(() => setHistoryFailed(true))
     setDocFile(pdfFile)
-    setDocUrl(inputMode === 'url' ? url.trim() : '')
+    setDocUrl(meta.url)
     setDoc(prepared)
-    setTranslations(prepared.paragraphs.map(() => null))
+    setTranslations(untranslated)
     setStage('translating')
 
-    // 2. 要約は翻訳と並行して取る
+    fetchSummary(prepared, controller)
+    await translateRest(prepared, untranslated, controller)
+  }
+
+  /** 要約は翻訳と並行して取る */
+  function fetchSummary(prepared: PrepareResponse, controller: AbortController) {
+    setSummaryError('')
+    setSummaryStatus('loading')
     summarize(
       apiUrl,
       { target_lang: prepared.target_lang, paragraphs: prepared.paragraphs.map((p) => p.source) },
@@ -309,10 +359,21 @@ export default function App() {
         setSummaryError(friendlyError(e, t))
         setSummaryStatus('error')
       })
+  }
 
-    // 3. 段落を1つずつ訳す。直前の段落の原文と訳を履歴として渡す
+  /** まだ訳していない段落を1つずつ訳す。直前の段落の原文と訳を履歴として渡す */
+  async function translateRest(
+    prepared: PrepareResponse,
+    current: (string | null)[],
+    controller: AbortController,
+  ) {
     let prev: { source: string; translation: string } | null = null
     for (const [i, p] of prepared.paragraphs.entries()) {
+      const have = current[i]
+      if (have != null) {
+        prev = { source: p.source, translation: have }
+        continue
+      }
       try {
         const res = await translateParagraph(
           apiUrl,
@@ -332,10 +393,57 @@ export default function App() {
     setStage('done')
   }
 
+  /** 途中で止まった翻訳の続きを訳す（エラーで止まったとき、履歴から開いたとき） */
+  async function resume() {
+    if (!doc || busy) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    saveApiUrl(apiUrl)
+    setError('')
+    setStage('translating')
+    if (!summary) fetchSummary(doc, controller)
+    await translateRest(doc, translations, controller)
+  }
+
+  /** 履歴の論文を開く（サーバーが動いていなくても読める） */
+  async function openPaper(rec: PaperRecord) {
+    if (busy) return
+    const f = await loadFile(rec).catch(() => null)
+    if (!f) {
+      setError(t.historyOpenFailed)
+      return
+    }
+    abortRef.current?.abort()
+    paperRef.current = { id: rec.id, name: rec.name, url: rec.url, createdAt: rec.createdAt }
+    savedRef.current = JSON.stringify([rec.translations, rec.summary, rec.terms])
+    setHistoryFailed(false)
+    setDocFile(f)
+    setDocUrl(rec.url)
+    setDoc(rec.doc)
+    setTranslations(rec.translations)
+    setSummary(rec.summary)
+    setSummaryStatus(rec.summary ? 'done' : 'error')
+    setSummaryError(rec.summary ? '' : t.summaryNotSaved)
+    setTerms(rec.terms)
+    setActiveTerm(null)
+    setTab('full')
+    setError('')
+    setStage(rec.translations.every((tr) => tr !== null) ? 'done' : 'error')
+  }
+
+  async function removePaper(rec: PaperRecord) {
+    if (!window.confirm(t.historyConfirmDelete(rec.name))) return
+    await deletePaper(rec.id).catch(() => {})
+    refreshHistory()
+  }
+
   /** 別の論文を読み込む: 進行中の処理を止めて入力画面に戻る（選んだ言語と入力方法は残す） */
   function reset() {
     if (stage === 'translating' && !window.confirm(t.confirmAbort)) return
     abortRef.current?.abort()
+    paperRef.current = null
+    refreshHistory()
     setDoc(null)
     setDocFile(null)
     setDocUrl('')
@@ -347,6 +455,32 @@ export default function App() {
     setSelection(null)
     setError('')
     setStage('idle')
+  }
+
+  /** 訳し終えた段落を訳文に置き換えた PDF を、サーバーに作ってもらって保存する */
+  const downloadPdf = async () => {
+    if (!doc || !docFile || exporting) return
+    const done = doc.paragraphs.flatMap((p) => {
+      const translation = translations[p.id]
+      return translation ? [{ page: p.page, bbox: p.bbox, translation }] : []
+    })
+    setExporting(true)
+    setError('')
+    try {
+      const blob = await exportPdf(apiUrl, docFile, done)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `${docFile.name.replace(/\.pdf$/i, '')}.${doc.target_lang}.pdf`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    } catch (e) {
+      const msg = friendlyError(e, t)
+      const status = (e as { status?: number })?.status
+      const old = status === 404 || status === 405 // 古い版のサーバーにはこの API がない
+      setError(msg === t.networkError ? msg : old ? t.downloadNotSupported : `${t.downloadFailed} ${msg}`)
+    } finally {
+      setExporting(false)
+    }
   }
 
   /** 本文で文字を選んだら、その近くに「説明」ボタンを出す */
@@ -544,6 +678,44 @@ export default function App() {
               )}
             </button>
           </div>
+
+          {history.length > 0 && (
+            <section className="history">
+              <h2>{t.historyTitle}</h2>
+              <p className="muted hint">{t.historyNote}</p>
+              <ul>
+                {history.map((rec) => (
+                  <li key={rec.id}>
+                    <button className="history-open" onClick={() => openPaper(rec)} disabled={busy}>
+                      <strong>{rec.name.replace(/\.pdf$/i, '')}</strong>
+                      <span className="muted">
+                        {new Date(rec.updatedAt).toLocaleString(uiLang === 'ja' ? 'ja-JP' : 'en-US', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                        {' ・ '}
+                        {t.sourceLangName} → {langLabel(rec.doc.target_lang, uiLang)}
+                        {' ・ '}
+                        {t.historyProgress(
+                          rec.translations.filter((tr) => tr !== null).length,
+                          rec.translations.length,
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      className="history-delete"
+                      onClick={() => removePaper(rec)}
+                      disabled={busy}
+                      aria-label={t.historyDelete}
+                      title={t.historyDelete}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </main>
       </div>
     )
@@ -573,6 +745,11 @@ export default function App() {
               {stage === 'done' && t.translateDone(translations.length)}
               {stage === 'error' && t.translateStopped(doneCount, translations.length)}
             </span>
+            {stage === 'error' && (
+              <button className="btn secondary" onClick={resume}>
+                {t.resume}
+              </button>
+            )}
             {apiStatus?.mock && <span className="chip warn">{t.mockChip}</span>}
             {docUrl && (
               <a className="source-link" href={docUrl} target="_blank" rel="noopener noreferrer">
@@ -592,6 +769,7 @@ export default function App() {
       </div>
 
       {error && <div className="notice error">{error}</div>}
+      {historyFailed && <div className="notice warn">{t.historyFailed}</div>}
 
       <nav className="tabs result-tabs" role="tablist">
         {(
@@ -648,6 +826,20 @@ export default function App() {
                   ))}
                 </select>
               )}
+              <button
+                className="btn secondary"
+                onClick={downloadPdf}
+                disabled={!docFile || doneCount === 0 || exporting}
+                title={t.downloadPdfTitle}
+              >
+                {exporting ? (
+                  <>
+                    <span className="spinner" aria-hidden /> {t.downloadingPdf}
+                  </>
+                ) : (
+                  t.downloadPdf
+                )}
+              </button>
               <span className="muted hint">{t.selectHint}</span>
             </div>
 

@@ -1,4 +1,5 @@
 import type {
+  ExportParagraph,
   ExplainRequest,
   ExplainResponse,
   HealthResponse,
@@ -18,7 +19,7 @@ async function parse<T>(res: Response): Promise<T> {
     } catch {
       // JSON でないエラー応答はそのまま
     }
-    throw new Error(detail)
+    throw Object.assign(new Error(detail), { status: res.status })
   }
   return res.json() as Promise<T>
 }
@@ -101,4 +102,18 @@ export async function fetchPdf(baseUrl: string, url: string, signal?: AbortSigna
   }
   const name = res.headers.get('X-Filename') || 'paper.pdf'
   return new File([await res.blob()], name, { type: 'application/pdf' })
+}
+
+/** 元の PDF の段落を訳文に置き換えた PDF を作ってもらう（訳し終えた段落だけ渡す。残りは原文のまま） */
+export async function exportPdf(
+  baseUrl: string,
+  file: File,
+  paragraphs: ExportParagraph[],
+): Promise<Blob> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('paragraphs', JSON.stringify(paragraphs))
+  const res = await fetch(join(baseUrl, '/api/export-pdf'), { method: 'POST', body: form })
+  if (!res.ok) await parse(res) // サーバーの detail を付けて投げる
+  return res.blob()
 }

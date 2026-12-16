@@ -23,6 +23,14 @@ class PrepareResponse(BaseModel):
     paragraphs: list[SourceParagraph]
 
 
+class ExportParagraph(BaseModel):
+    """訳文 PDF に入れる1段落（/api/export-pdf の paragraphs の要素）。"""
+
+    page: int  # 0 始まりのページ番号
+    bbox: list[float]  # prepare が返した段落の位置
+    translation: str
+
+
 class HistoryPair(BaseModel):
     source: str
     translation: str

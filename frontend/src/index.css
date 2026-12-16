@@ -447,6 +447,78 @@ input:disabled {
   font-size: 0.88em;
 }
 
+/* ---------- 履歴 ---------- */
+
+.history {
+  margin-top: 40px;
+}
+
+.history h2 {
+  font-size: 1.1em;
+  margin: 0 0 4px;
+}
+
+.history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.history li {
+  display: flex;
+  align-items: stretch;
+}
+
+.history li + li {
+  border-top: 1px solid var(--border);
+}
+
+.history button {
+  font: inherit;
+  border: none;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.history button:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.history button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.history-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.history-open .muted {
+  font-size: 0.85em;
+}
+
+.history-delete {
+  padding: 0 16px;
+  font-size: 1.2em;
+  color: var(--muted);
+}
+
+.meta-row .btn {
+  font-size: 0.85em;
+  padding: 3px 10px;
+}
+
 /* ---------- 結果画面の上部 ---------- */
 
 .doc-head {
@@ -571,6 +643,11 @@ input:disabled {
 
 .reader-toolbar .hint {
   font-size: 0.85em;
+}
+
+.reader-toolbar .btn {
+  font-size: 0.88em;
+  padding: 6px 14px;
 }
 
 .hint {
