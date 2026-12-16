@@ -7,6 +7,11 @@
 4. 読み手が語を選んだら POST /api/explain で、その論文での意味を説明する
 5. 「訳文PDFをダウンロード」で POST /api/export-pdf に元の PDF と訳を送り、訳を入れた PDF を受け取る
 
+翻訳した論文の保存（手元の Mac で PAPERNAVI_LIBRARY=1 のとき。/api/health の library が true）:
+- POST /api/library で PDF と prepare の結果を保存する
+- 訳・要約・説明した語が増えるたびに PUT /api/library/{id} で上書きする
+- GET /api/library で一覧、GET /api/library/{id} と /api/library/{id}/pdf で開く、DELETE で消す
+
 URL から読むときは、先に GET /api/fetch-pdf で PDF を受け取り、1 の /api/prepare に渡す
 （ブラウザからは CORS で多くの論文サイトの PDF を直接取れないため、サーバーが代わりに取る）
 """
@@ -29,6 +34,9 @@ from app.schemas import (
     ExplainResponse,
     ExportParagraph,
     HealthResponse,
+    LibraryListResponse,
+    LibraryPaper,
+    LibraryUpdateRequest,
     PageSize,
     PrepareResponse,
     SourceParagraph,
@@ -39,7 +47,7 @@ from app.schemas import (
     TranslateParagraphRequest,
     TranslateParagraphResponse,
 )
-from app.services import explain, fetch, pdf, summarize, translate
+from app.services import explain, fetch, library, pdf, summarize, translate
 
 app = FastAPI(title="paper-translator")
 
@@ -47,13 +55,105 @@ app = FastAPI(title="paper-translator")
 # （読み込み中に来た翻訳は、読み込みが終わるまで待つ）
 threading.Thread(target=translate.preload, daemon=True).start()
 
-# フロントはローカル、API は Colab（cloudflared の URL）なので全オリジンを許可する
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+if library.enabled():
+    # 保存した論文を読めるので、手元の画面（localhost）からだけ呼べるようにする。
+    # 全オリジンを許すと、ブラウザで開いた別のサイトから保存した論文を読まれ、消されうる
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+else:
+    # フロントはローカル、API は Colab（cloudflared の URL）なので全オリジンを許可する
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    )
 
 
 @app.get("/api/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    return HealthResponse(status="ok", mock=is_mock())
+    return HealthResponse(status="ok", mock=is_mock(), library=library.enabled())
+
+
+# ---------- 翻訳した論文の保存（SQLite） ----------
+
+def _require_library() -> None:
+    if not library.enabled():
+        raise HTTPException(status_code=404, detail="このサーバーは論文を保存しません")
+
+
+def _check_id(paper_id: str) -> None:
+    if not (len(paper_id) == 32 and all(c in "0123456789abcdef" for c in paper_id)):
+        raise HTTPException(status_code=404, detail="保存した論文が見つかりません")
+
+
+@app.get("/api/library", response_model=LibraryListResponse)
+def library_list() -> LibraryListResponse:
+    _require_library()
+    papers = library.list_summaries()
+    info = library.info()
+    return LibraryListResponse(papers=papers, path=info["path"], bytes=info["bytes"])
+
+
+@app.post("/api/library", response_model=LibraryPaper)
+def library_add(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    url: str = Form(""),
+    doc: str = Form(...),  # prepare の結果（JSON 文字列）
+) -> LibraryPaper:
+    _require_library()
+    try:
+        parsed = PrepareResponse.model_validate_json(doc)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"doc の形式が違います: {e}") from e
+    record = library.add(file.file.read(), name, url, parsed.model_dump())
+    return LibraryPaper(**record)
+
+
+@app.get("/api/library/{paper_id}", response_model=LibraryPaper)
+def library_get(paper_id: str) -> LibraryPaper:
+    _require_library()
+    _check_id(paper_id)
+    record = library.get(paper_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="保存した論文が見つかりません")
+    return LibraryPaper(**record)
+
+
+@app.get("/api/library/{paper_id}/pdf")
+def library_pdf(paper_id: str) -> Response:
+    _require_library()
+    _check_id(paper_id)
+    data = library.get_pdf(paper_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="保存した論文が見つかりません")
+    return Response(content=data, media_type="application/pdf")
+
+
+@app.put("/api/library/{paper_id}", status_code=204)
+def library_update(paper_id: str, req: LibraryUpdateRequest) -> Response:
+    _require_library()
+    _check_id(paper_id)
+    terms = [t.model_dump() for t in req.terms]
+    if not library.update(paper_id, req.translations, req.summary, terms):
+        raise HTTPException(status_code=404, detail="保存した論文が見つかりません")
+    return Response(status_code=204)
+
+
+@app.delete("/api/library/{paper_id}", status_code=204)
+def library_delete(paper_id: str) -> Response:
+    _require_library()
+    _check_id(paper_id)
+    library.delete(paper_id)
+    return Response(status_code=204)
+
+
+@app.delete("/api/library")
+def library_delete_all() -> dict:
+    _require_library()
+    return {"deleted": library.delete_all()}
 
 
 @app.post("/api/prepare", response_model=PrepareResponse)

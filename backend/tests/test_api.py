@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -10,7 +12,7 @@ client = TestClient(app)
 def test_health():
     res = client.get("/api/health")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok", "mock": True}
+    assert res.json() == {"status": "ok", "mock": True, "library": False}
 
 
 def test_prepare_returns_paragraphs_with_layout(sample_pdf):
@@ -162,3 +164,79 @@ def test_export_pdf_rejects_bad_paragraphs(sample_pdf):
     assert client.post("/api/export-pdf", files=files, data={"paragraphs": "x"}).status_code == 400
     bad = '[{"page": 0, "bbox": [1, 2], "translation": "a"}]'
     assert client.post("/api/export-pdf", files=files, data={"paragraphs": bad}).status_code == 400
+
+
+# ---------- 翻訳した論文の保存（SQLite） ----------
+
+
+def _library_client(monkeypatch, tmp_path):
+    monkeypatch.setenv("PAPERNAVI_LIBRARY", "1")
+    monkeypatch.setenv("PAPERNAVI_DATA_DIR", str(tmp_path))
+    return client
+
+
+def test_library_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("PAPERNAVI_LIBRARY", raising=False)
+    assert client.get("/api/health").json()["library"] is False
+    assert client.get("/api/library").status_code == 404
+
+
+def test_library_add_update_get_delete(monkeypatch, tmp_path, sample_pdf):
+    c = _library_client(monkeypatch, tmp_path)
+    assert c.get("/api/health").json()["library"] is True
+    files = {"file": ("sample.pdf", sample_pdf, "application/pdf")}
+    doc = c.post("/api/prepare", files=files).json()
+
+    res = c.post(
+        "/api/library",
+        files=files,
+        data={"name": "sample.pdf", "url": "https://arxiv.org/abs/1", "doc": json.dumps(doc)},
+    )
+    assert res.status_code == 200, res.text
+    paper = res.json()
+    assert paper["translations"] == [None]
+    assert paper["doc"] == doc
+    pid = paper["id"]
+
+    term = {"term": "attention", "status": "done", "explanation": "注意。", "contexts": ["c"]}
+    body = {"translations": ["訳。"], "summary": "要約", "terms": [term]}
+    assert c.put(f"/api/library/{pid}", json=body).status_code == 204
+
+    got = c.get(f"/api/library/{pid}").json()
+    assert got["translations"] == ["訳。"]
+    assert got["summary"] == "要約"
+    assert got["terms"] == [term]
+    assert c.get(f"/api/library/{pid}/pdf").content == sample_pdf
+
+    listing = c.get("/api/library").json()
+    assert listing["path"].startswith(str(tmp_path))
+    assert listing["bytes"] > 0
+    [summary] = listing["papers"]
+    assert summary["translated"] == 1 and summary["paragraphs"] == 1
+    assert summary["has_summary"] is True
+    assert summary["terms"] == ["attention"]
+    assert summary["pdf_bytes"] == len(sample_pdf)
+
+    assert c.delete(f"/api/library/{pid}").status_code == 204
+    assert c.get(f"/api/library/{pid}").status_code == 404
+    assert c.get("/api/library").json()["papers"] == []
+
+
+def test_library_delete_all(monkeypatch, tmp_path, sample_pdf):
+    c = _library_client(monkeypatch, tmp_path)
+    files = {"file": ("sample.pdf", sample_pdf, "application/pdf")}
+    doc = json.dumps(c.post("/api/prepare", files=files).json())
+    for _ in range(2):
+        c.post("/api/library", files=files, data={"name": "s.pdf", "doc": doc})
+    assert c.delete("/api/library").json() == {"deleted": 2}
+    assert c.get("/api/library").json()["papers"] == []
+
+
+def test_library_rejects_bad_input(monkeypatch, tmp_path, sample_pdf):
+    c = _library_client(monkeypatch, tmp_path)
+    files = {"file": ("sample.pdf", sample_pdf, "application/pdf")}
+    bad = c.post("/api/library", files=files, data={"name": "s.pdf", "doc": "{}"})
+    assert bad.status_code == 400
+    assert c.get("/api/library/..%2F..%2Fetc").status_code == 404
+    missing = {"translations": [], "summary": "", "terms": []}
+    assert c.put("/api/library/" + "0" * 32, json=missing).status_code == 404

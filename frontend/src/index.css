@@ -519,6 +519,160 @@ input:disabled {
   padding: 3px 10px;
 }
 
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.history .link-button,
+.link-button {
+  font: inherit;
+  font-size: 0.88em;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+  background: none;
+}
+
+/* ---------- 保存データ ---------- */
+
+.storage {
+  padding: 16px 0 40px;
+}
+
+.storage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.storage-head h2 {
+  margin: 0;
+  font-size: 1.4em;
+}
+
+.storage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+
+.storage-summary div {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  min-width: 140px;
+}
+
+.storage-summary dt {
+  font-size: 0.8em;
+  color: var(--muted);
+}
+
+.storage-summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.storage-summary .path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.storage-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 16px;
+}
+
+.storage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.storage-table th,
+.storage-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.storage-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.storage-table th {
+  background: var(--surface);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.storage-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-table .nowrap {
+  white-space: nowrap;
+}
+
+.storage-table .name {
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+
+.storage-table summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.storage-table .actions {
+  white-space: nowrap;
+}
+
+.storage-table .actions .btn {
+  font-size: 0.85em;
+  padding: 4px 10px;
+  margin-left: 4px;
+}
+
+.storage-detail {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 0.9em;
+}
+
+.storage-detail dt {
+  color: var(--muted);
+}
+
+.storage-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.btn.danger {
+  color: var(--error);
+}
+
 /* ---------- 結果画面の上部 ---------- */
 
 .doc-head {

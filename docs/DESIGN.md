@@ -79,6 +79,11 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 | POST | `/api/translate-paragraph` | JSON: `{text, target_lang, history[]}` | `{translation}` | 画面は使わない（比較用に残す） |
 | POST | `/api/summarize` | JSON: `{target_lang, paragraphs[]}`（原文） | `{summary}`（6項目のテキスト） | LLM API 次第 |
 | POST | `/api/explain` | JSON: `{term, target_lang, contexts[]}` | `{term, explanation}` | LLM API 次第 |
+| GET | `/api/library` | なし | `{papers[], path, bytes}`（一覧。訳の本文は含めない） | 一瞬 |
+| POST | `/api/library` | multipart: `file`（PDF）, `name`, `url`, `doc`（prepare の結果の JSON 文字列） | 保存した1件 | 一瞬 |
+| GET | `/api/library/{id}`, `/api/library/{id}/pdf` | なし | 保存した1件 / PDF | 一瞬 |
+| PUT | `/api/library/{id}` | JSON: `{translations[], summary, terms[]}` | 204 | 一瞬 |
+| DELETE | `/api/library/{id}`, `/api/library` | なし | 204 / `{deleted}` | 一瞬 |
 | POST | `/api/export-pdf` | multipart: `file`（元の PDF）, `paragraphs`（`[{page, bbox, translation}]` の JSON 文字列） | 訳文を入れた PDF（`application/pdf`） | 数秒 |
 
 - `fetch-pdf`: URL から読むときに使う。ブラウザからは CORS で多くの論文サイトの PDF を直接取れない
@@ -93,9 +98,17 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 - `export-pdf`: 「訳文PDFをダウンロード」で使う。サーバーは PDF も訳も覚えていないので、画面が元の PDF と
   訳し終えた段落を送る。段落の位置の原文の文字を消し、同じ枠に訳文を入れる（枠に入らなければ文字を小さくする。
   `services/pdf.py` の `render_translated`）。未翻訳の段落と図・表・数式・見出しは原文のまま
-- 翻訳の履歴: 画面がブラウザの IndexedDB に保存する（`frontend/src/history.ts`。元の PDF・段落・訳・要約・説明した語）。
-  Colab のサーバーは止めると中身が消えるので、サーバーには置かない。訳が1段落増えるたびに保存し、入力画面の一覧から
-  開ける（サーバーが止まっていても読める）。途中で止まった翻訳は「続きを翻訳」で残りだけ訳す。そのブラウザでだけ見られる
+- 翻訳の履歴（元の PDF・段落・訳・要約・説明した語）の保存先は2つ（`frontend/src/history.ts` の `PaperStore`）:
+  - **サーバーの SQLite**（`services/library.py`、`/api/library`）: 手元の Mac で `start-mac.sh` から起動したとき
+    （`PAPERNAVI_LIBRARY=1`。`/api/health` の `library` が true）。ファイルは
+    `~/Library/Application Support/PaperNavi/papernavi.sqlite3`（`PAPERNAVI_DATA_DIR` で変えられる）。
+    どのブラウザからも同じ履歴が見え、ブラウザのデータ削除や容量不足で消えない。このとき CORS は localhost の画面
+    だけに絞る（全オリジンを許すと、ブラウザで開いた別のサイトから保存した論文を読まれ、消されうる）
+  - **ブラウザの IndexedDB**: それ以外（Colab など）。Colab のサーバーは止めると中身が消え、URL が公開されているため
+- 訳・要約・説明した語が増えるたびに保存し（サーバーへは順番に送る）、入力画面の一覧から開ける。途中で止まった翻訳は
+  「続きを翻訳」で残りだけ訳す。履歴の「保存データを見る」で中身を一覧できる（`frontend/src/StorageView.tsx`。
+  件数・ファイルの大きさと場所（SQLite）／使用量と上限（IndexedDB）・論文ごとの PDF と訳の大きさ・
+  1件ずつの JSON 書き出し（PDF は含まない）・削除・すべて削除）
 - `history[]`（translate-paragraph の入力）: `{source, translation}`。直前の段落の原文と訳
 - 画面の流れ: prepare → summarize を並行で開始 → translate-batch に16段落ずつ順に送る
 - 語の選択: 原文は pdf.js のテキスト層、訳は重ねた訳文で選べる。選ぶとボタンが出る
