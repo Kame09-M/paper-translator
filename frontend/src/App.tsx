@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ParallelView from './ParallelView'
 import PdfPages from './PdfPages'
+import StorageView from './StorageView'
 import SummaryView from './SummaryView'
 import TermPanel from './TermPanel'
 import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateBatch } from './api'
@@ -180,6 +181,7 @@ export default function App() {
   // 履歴（このブラウザの IndexedDB）。paperRef は表示中の論文の、履歴での id など
   const [history, setHistory] = useState<PaperRecord[]>([])
   const [historyFailed, setHistoryFailed] = useState(false)
+  const [showStorage, setShowStorage] = useState(false) // 入力画面の代わりに「保存データ」を出す
   const paperRef = useRef<Pick<PaperRecord, 'id' | 'name' | 'url' | 'createdAt'> | null>(null)
   const savedRef = useRef('') // 最後に保存した中身（同じ中身を書き直さないため）
 
@@ -416,6 +418,7 @@ export default function App() {
       return
     }
     abortRef.current?.abort()
+    setShowStorage(false)
     paperRef.current = { id: rec.id, name: rec.name, url: rec.url, createdAt: rec.createdAt }
     savedRef.current = JSON.stringify([rec.translations, rec.summary, rec.terms])
     setHistoryFailed(false)
@@ -552,6 +555,25 @@ export default function App() {
     </header>
   )
 
+  // ---------- 保存データ ----------
+  if (!doc && showStorage) {
+    return (
+      <div className="app wide">
+        {topbar}
+        {error && <div className="notice error">{error}</div>}
+        <StorageView
+          records={history}
+          onOpen={openPaper}
+          onDelete={removePaper}
+          onChanged={refreshHistory}
+          onClose={() => setShowStorage(false)}
+          t={t}
+          uiLang={uiLang}
+        />
+      </div>
+    )
+  }
+
   // ---------- 入力画面 ----------
   if (!doc) {
     const canRun = !busy && (inputMode === 'pdf' ? !!file : url.trim().length > 0)
@@ -682,7 +704,12 @@ export default function App() {
 
           {history.length > 0 && (
             <section className="history">
-              <h2>{t.historyTitle}</h2>
+              <div className="history-head">
+                <h2>{t.historyTitle}</h2>
+                <button className="link-button" onClick={() => setShowStorage(true)} disabled={busy}>
+                  {t.storageLink}
+                </button>
+              </div>
               <p className="muted hint">{t.historyNote}</p>
               <ul>
                 {history.map((rec) => (

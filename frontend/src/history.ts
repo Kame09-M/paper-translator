@@ -88,3 +88,29 @@ export function deletePaper(id: string): Promise<void> {
     t.objectStore(FILES).delete(id)
   })
 }
+
+/** 保存してある PDF の大きさ（バイト）を id ごとに返す */
+export async function fileSizes(): Promise<Map<string, number>> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const sizes = new Map<string, number>()
+    const t = db.transaction([FILES], 'readonly')
+    const req = t.objectStore(FILES).openCursor()
+    req.onsuccess = () => {
+      const c = req.result
+      if (!c) return
+      sizes.set(String(c.key), (c.value as Blob).size)
+      c.continue()
+    }
+    t.oncomplete = () => resolve(sizes)
+    t.onerror = () => reject(t.error)
+  })
+}
+
+/** 保存したものをすべて消す */
+export function clearAll(): Promise<void> {
+  return tx([PAPERS, FILES], 'readwrite', (t) => {
+    t.objectStore(PAPERS).clear()
+    t.objectStore(FILES).clear()
+  })
+}
