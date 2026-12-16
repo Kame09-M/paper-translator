@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -39,6 +40,10 @@ from app.schemas import (
 from app.services import explain, fetch, pdf, summarize, translate
 
 app = FastAPI(title="paper-translator")
+
+# 本番（MOCK=0）は起動直後から裏でモデルを読み込む
+# （読み込み中に来た翻訳は、読み込みが終わるまで待つ）
+threading.Thread(target=translate.preload, daemon=True).start()
 
 # フロントはローカル、API は Colab（cloudflared の URL）なので全オリジンを許可する
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])

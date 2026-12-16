@@ -1,0 +1,8 @@
+# Apple Silicon の Mac で本物の翻訳を動かすとき（Python 3.10 以上。transformers 5.x が 3.9 に対応しないため）
+# 使い方は README の「Mac で動かす」。2026-12-16 に M5 Pro（macOS, torch 2.15.0）で動作を確認
+-r requirements-dev.txt
+torch
+# 5.24 以降は訳が壊れる（requirements-gpu.txt と docs/DESIGN.md）
+transformers==5.23.0
+accelerate
+numba
