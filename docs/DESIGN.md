@@ -15,7 +15,7 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 - 2026-11-21 方針変更: 自動の用語集（頻度で用語を選び訳語を固定）は選ぶ語のセンスが悪かったのでやめた。
   訳は素直に訳し、分からない語は読み手が選んで説明させる
 - `MOCK=1`: 翻訳・説明・要約がすべてダミー。PDF 抽出は MOCK でも本物が動く
-- `MOCK=0`: 翻訳が PLaMo 3 Translate になる（GPU 必須）。説明・要約は `GEMINI_API_KEY` があるときだけ本物（`config.use_llm_mock()`）
+- `MOCK=0`: 翻訳が PLaMo 3 Translate になる（GPU 必須。Colab の CUDA か、Apple Silicon の Mac の MPS）。説明・要約は `GEMINI_API_KEY` があるときだけ本物（`config.use_llm_mock()`）
 
 ## 要約の形式（summarize.py のプロンプト）
 
@@ -131,6 +131,17 @@ cloudflared の接続が切れる（約100秒）ため。1回を短くし、訳�
 - 1段落あたり約 10.5 秒 → 論文1本（約100段落）で約 17 分。用語集 20 語の訳語決定は約 5 秒
 - 用語集は効く（attention → 注意機構 が全段落でそろう）。ただし用語単体訳の質が悪いと訳を悪くする
   （recurrent → 反復的な、positions → ポジション）。一般語（input, output, different など）も用語に混ざる
+
+## 実測（2026-12-16, Mac M5 Pro 48GB, MPS, plamo-3-translate-2b）
+
+- `./start-mac.sh` で起動（`backend/requirements-mac.txt`、Python 3.12、torch 2.15.0、transformers 5.23.0）。
+  モデル定義（`modeling_plamo.py`）は素の PyTorch だけで CUDA 専用の処理がなく、MPS でそのまま動く
+- 論文1本（1706.03762、82段落）を画面から翻訳して約 145 秒（1段落あたり平均約 1.8 秒、生成は約 40 トークン/秒）
+- fp16 と bf16 で訳はほぼ同じ（5段落中1か所の語の違いだけ）、速さも同じ（約 2.3 秒/段落）なので fp16 にした
+- 訳は Colab（T4, fp16）と同じ傾向の自然な日本語（例: 「第31回ニューラル情報処理システム会議（NIPS 2017）、
+  米国カリフォルニア州ロングビーチ。」）
+- これ以上速くするなら、複数の段落をまとめて生成する（バッチ）。ただし直前の段落の訳を履歴に渡す今の作りとは
+  両立しにくい（未実装）
 
 ## 評価
 

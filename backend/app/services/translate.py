@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from functools import lru_cache
 
 from app.config import is_mock
@@ -18,6 +19,10 @@ from app.config import is_mock
 MODEL_ID = os.environ.get("PLAMO_MODEL", "pfnet/plamo-3-translate-2b")
 MAX_NEW_TOKENS = int(os.environ.get("MAX_NEW_TOKENS", "1024"))
 HISTORY_PAIRS = 1  # 履歴として渡す直前の段落数
+
+# GPU は1つなので、生成は1つずつ行う
+# （画面の「続きを翻訳」などで要求が重なっても、同時に generate しない）
+_generate_lock = threading.Lock()
 
 
 def build_messages(text: str, history: list[tuple[str, str]]) -> list[dict[str, str]]:
@@ -51,21 +56,28 @@ def pass_cache_as_past_key_values(model) -> None:
 
 @lru_cache(maxsize=1)
 def _load():
-    """モデルを1回だけ読み込む。GPU 環境（Colab）でのみ呼ばれる。"""
+    """モデルを1回だけ読み込む。GPU（Colab の CUDA か、Apple Silicon の Mac の MPS）で使う。"""
     import torch
     import transformers
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     print(f"transformers {transformers.__version__} / model {MODEL_ID}")  # 不具合の切り分け用
 
-    # モデルカードは BF16 対応 GPU を前提にしている。T4（BF16 非対応）は fp16 で動作を実測確認済み
-    dtype = (
-        "bfloat16" if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else "float16"
-    )
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
-    model = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID, trust_remote_code=True, dtype=dtype, device_map="auto"
-    )
+    if torch.cuda.is_available():
+        # モデルカードは BF16 対応 GPU が前提。T4（BF16 非対応）は fp16 で動作を実測確認済み
+        dtype = "bfloat16" if torch.cuda.is_bf16_supported() else "float16"
+        model = AutoModelForCausalLM.from_pretrained(
+            MODEL_ID, trust_remote_code=True, dtype=dtype, device_map="auto"
+        )
+    else:
+        # Apple Silicon の Mac は MPS。fp16 と bf16 で訳も速さもほぼ同じ（docs/DESIGN.md）
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        dtype = torch.float16 if device == "mps" else torch.float32
+        model = AutoModelForCausalLM.from_pretrained(MODEL_ID, trust_remote_code=True, dtype=dtype)
+        model.to(device)
+    model.eval()
+    print(f"device {model.device} / dtype {model.dtype}")
     pass_cache_as_past_key_values(model)
     return tokenizer, model
 
@@ -76,7 +88,20 @@ def _generate(
     context: str | None = None,
     max_new_tokens: int = MAX_NEW_TOKENS,
 ) -> str:
-    tokenizer, model = _load()
+    # 読み込みも lock の中で行う（起動時の preload と二重に読み込まないため）
+    with _generate_lock:
+        tokenizer, model = _load()
+        return _generate_locked(tokenizer, model, messages, target_lang, context, max_new_tokens)
+
+
+def preload() -> None:
+    """起動時にモデルを読み込んでおく（最初の段落を待たせないため）。MOCK では何もしない。"""
+    if not is_mock():
+        with _generate_lock:
+            _load()
+
+
+def _generate_locked(tokenizer, model, messages, target_lang, context, max_new_tokens) -> str:
     kwargs = {}
     if context:
         kwargs["context"] = context

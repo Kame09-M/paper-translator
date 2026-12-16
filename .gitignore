@@ -19,6 +19,7 @@ hf_cache/
 __pycache__/
 *.py[cod]
 .venv/
+.venv-mac/
 venv/
 .pytest_cache/
 .ruff_cache/

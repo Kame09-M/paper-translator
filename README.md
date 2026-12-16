@@ -20,6 +20,24 @@
 
 動画は GitHub の 100MB 制限を超えるため、[リリース](https://github.com/Kame09-M/paper-translator/releases/tag/demo-2026-11-22)に添付しています。
 
+## Mac で動かす（本物の翻訳・おすすめ）
+
+Apple Silicon の Mac なら、Colab を使わずに手元で本物の翻訳（PLaMo 3 Translate 2B）が動きます。
+Python 3.10 以上と Node 20 以上が必要です（例: `brew install python@3.12 node`）。
+
+```bash
+./start-mac.sh
+```
+
+ブラウザで `http://localhost:8000` が開きます（止めるときは Ctrl+C）。初回だけ、Python の環境作り（約1GB）と
+モデルのダウンロード（約6GB）で数分かかります。翻訳に API キーは要りません。
+要約・用語説明を本物にするには、Gemini の API キーを画面右上の「接続設定」に入れます。
+
+翻訳した論文はブラウザに保存され、入力画面の「翻訳の履歴」から見返せます。履歴は開いているアドレスごとに
+保存されるので、いつも同じ `http://localhost:8000` で開いてください。
+
+実測（M5 Pro / メモリ 48GB）: 論文1本（82段落）の翻訳が約2分半（Colab の T4 では十数分）。
+
 ## 動かし方（ローカル・MOCK）
 
 GPU も API キーもなしで、ダミー翻訳で画面まで動きます。
@@ -39,7 +57,7 @@ npm run dev
 
 ブラウザで表示された URL を開きます。API URL は自動で `http://localhost:8000` になります（変えるときは画面右上の「接続設定」）。
 
-本番の翻訳モデルは Google Colab（GPU）で動かします。`notebooks/colab_server.ipynb` を上から実行し、
+Mac 以外で本物の翻訳を動かすときは、Google Colab（GPU）を使います。`notebooks/colab_server.ipynb` を上から実行し、
 最後に表示される「アプリを開く」のリンクを開けば使えます（画面も Colab から配信され、API URL は自動で入ります）。
 Gemini の API キーは画面右上の「接続設定」に入れます（このブラウザにだけ保存されます）。
 
