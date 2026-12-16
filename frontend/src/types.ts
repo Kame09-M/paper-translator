@@ -72,4 +72,55 @@ export interface ExplainResponse {
 export interface HealthResponse {
   status: string
   mock: boolean
+  library: boolean // 翻訳した論文をサーバー（SQLite）に保存するか。false なら画面がブラウザに保存する
+}
+
+// ---------- 翻訳した論文の保存（/api/library。手元の Mac で動かすときだけ） ----------
+
+export interface TermRecord {
+  term: string
+  status: string
+  explanation: string
+  contexts: string[]
+}
+
+export interface LibraryPaper {
+  id: string
+  name: string // 元の PDF のファイル名
+  url: string // URL から読み込んだときの元のページ（アップロードなら空）
+  created_at: number // ms
+  updated_at: number
+  doc: PrepareResponse
+  translations: (string | null)[] // 段落の id 順。未翻訳は null
+  summary: string // 取得できていなければ空
+  terms: TermRecord[]
+}
+
+export interface LibraryUpdateRequest {
+  translations: (string | null)[]
+  summary: string
+  terms: TermRecord[]
+}
+
+/** 一覧用の1件（訳の本文は含めない） */
+export interface LibraryPaperSummary {
+  id: string
+  name: string
+  url: string
+  target_lang: string
+  created_at: number
+  updated_at: number
+  pages: number
+  paragraphs: number
+  translated: number // 訳し終えた段落の数
+  has_summary: boolean
+  terms: string[] // 説明した語
+  pdf_bytes: number
+  data_bytes: number // 段落・訳・要約・説明の大きさ
+}
+
+export interface LibraryListResponse {
+  papers: LibraryPaperSummary[] // 新しい順
+  path: string // 保存しているファイルの場所
+  bytes: number // そのファイルの大きさ
 }

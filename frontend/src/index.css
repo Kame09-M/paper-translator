@@ -584,6 +584,13 @@ input:disabled {
   font-weight: 600;
 }
 
+.storage-summary .path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .storage-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);

@@ -5,7 +5,14 @@ import StorageView from './StorageView'
 import SummaryView from './SummaryView'
 import TermPanel from './TermPanel'
 import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateBatch } from './api'
-import { addPaper, deletePaper, listPapers, loadFile, updatePaper, type PaperRecord } from './history'
+import {
+  browserStore,
+  serverStore,
+  type PaperRecord,
+  type PaperStore,
+  type PaperSummary,
+  type StorageInfo,
+} from './history'
 import { loadUiLang, MESSAGES, saveUiLang, type Messages, type UiLang } from './i18n'
 import { LANGUAGES, langLabel } from './languages'
 import { buildContexts, paragraphAtSelection } from './selection'
@@ -73,7 +80,7 @@ const BATCH_SIZE = 16
 
 type Stage = 'idle' | 'fetching' | 'preparing' | 'translating' | 'done' | 'error'
 type Tab = 'summary' | 'full' | 'terms'
-type ApiStatus = { ok: boolean; mock: boolean; error?: string } | null
+type ApiStatus = { ok: boolean; mock: boolean; library: boolean; error?: string } | null
 
 function UiLangSwitch({ uiLang, setUiLang, t }: { uiLang: UiLang; setUiLang: (l: UiLang) => void; t: Messages }) {
   return (
@@ -178,12 +185,17 @@ export default function App() {
   const [error, setError] = useState('')
   const [exporting, setExporting] = useState(false)
 
-  // 履歴（このブラウザの IndexedDB）。paperRef は表示中の論文の、履歴での id など
-  const [history, setHistory] = useState<PaperRecord[]>([])
+  // 履歴。サーバーが保存できるとき（手元の Mac）はサーバーの SQLite、そうでなければこのブラウザの IndexedDB。
+  // paperRef は表示中の論文の保存先と、そこでの id など
+  const [history, setHistory] = useState<PaperSummary[]>([])
+  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null)
   const [historyFailed, setHistoryFailed] = useState(false)
   const [showStorage, setShowStorage] = useState(false) // 入力画面の代わりに「保存データ」を出す
-  const paperRef = useRef<Pick<PaperRecord, 'id' | 'name' | 'url' | 'createdAt'> | null>(null)
+  const paperRef = useRef<{ store: PaperStore; rec: Pick<PaperRecord, 'id' | 'name' | 'url' | 'createdAt'> } | null>(
+    null,
+  )
   const savedRef = useRef('') // 最後に保存した中身（同じ中身を書き直さないため）
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve()) // 保存を順番に送る（古い内容で上書きしないため）
 
   const [tab, setTab] = useState<Tab>('full')
   const [view, setView] = useState<'parallel' | 'pdf'>('pdf')
@@ -216,9 +228,14 @@ export default function App() {
     saveApiUrl(target)
     try {
       const h = await health(target)
-      setApiStatus({ ok: true, mock: h.mock })
+      setApiStatus({ ok: true, mock: h.mock, library: !!h.library })
     } catch (e) {
-      setApiStatus({ ok: false, mock: false, error: isNetworkError(e) ? undefined : (e as Error).message })
+      setApiStatus({
+        ok: false,
+        mock: false,
+        library: false,
+        error: isNetworkError(e) ? undefined : (e as Error).message,
+      })
     }
   }, [])
 
@@ -237,25 +254,41 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // 保存先。接続確認が終わるまでは決めない（null）
+  const store = useMemo<PaperStore | null>(() => {
+    if (!apiStatus) return null
+    return apiStatus.ok && apiStatus.library ? serverStore(apiUrl) : browserStore()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 入力中の URL ではなく、確認した結果で切り替える
+  }, [apiStatus])
+
   const refreshHistory = useCallback(() => {
-    listPapers()
-      .then(setHistory)
-      .catch(() => setHistory([])) // IndexedDB が使えないブラウザでは履歴なしで動く
-  }, [])
+    if (!store) return
+    store
+      .list()
+      .then(({ papers, info }) => {
+        setHistory(papers)
+        setStorageInfo(info)
+      })
+      .catch(() => {
+        setHistory([]) // IndexedDB が使えないブラウザなどでは履歴なしで動く
+        setStorageInfo(null)
+      })
+  }, [store])
 
   useEffect(refreshHistory, [refreshHistory])
 
   // 訳・要約・用語が増えるたびに履歴へ保存する（翻訳の途中で閉じても、そこまでは残る）
   useEffect(() => {
-    const meta = paperRef.current
-    if (!doc || !meta) return
+    const current = paperRef.current
+    if (!doc || !current) return
     const doneTerms = terms.filter((x) => x.status === 'done')
     const snapshot = JSON.stringify([translations, summary, doneTerms])
     if (snapshot === savedRef.current) return
     savedRef.current = snapshot
-    updatePaper({ ...meta, updatedAt: Date.now(), doc, translations, summary, terms: doneTerms }).catch(() =>
-      setHistoryFailed(true),
-    )
+    const rec: PaperRecord = { ...current.rec, updatedAt: Date.now(), doc, translations, summary, terms: doneTerms }
+    saveChainRef.current = saveChainRef.current
+      .then(() => current.store.update(rec))
+      .catch(() => setHistoryFailed(true))
   }, [doc, translations, summary, terms])
 
   function pickFile(f: File | null | undefined) {
@@ -322,21 +355,22 @@ export default function App() {
     }
     if (controller.signal.aborted) return
     const untranslated = prepared.paragraphs.map(() => null)
-    const meta = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      name: pdfFile.name,
-      url: inputMode === 'url' ? url.trim() : '',
-      createdAt: Date.now(),
-    }
-    paperRef.current = meta
+    const sourceUrl = inputMode === 'url' ? url.trim() : ''
+    // 履歴に保存してから訳し始める（訳が増えるたびの保存に id が要るため。手元への保存なので速い）
+    paperRef.current = null
     savedRef.current = JSON.stringify([untranslated, '', []])
     setHistoryFailed(false)
-    addPaper(
-      { ...meta, updatedAt: meta.createdAt, doc: prepared, translations: untranslated, summary: '', terms: [] },
-      pdfFile,
-    ).catch(() => setHistoryFailed(true))
+    if (store) {
+      try {
+        const rec = await store.add(pdfFile, { name: pdfFile.name, url: sourceUrl }, prepared)
+        paperRef.current = { store, rec }
+      } catch {
+        setHistoryFailed(true)
+      }
+    }
+    if (controller.signal.aborted) return
     setDocFile(pdfFile)
-    setDocUrl(meta.url)
+    setDocUrl(sourceUrl)
     setDoc(prepared)
     setTranslations(untranslated)
     setStage('translating')
@@ -409,17 +443,20 @@ export default function App() {
     await translateRest(doc, translations, controller)
   }
 
-  /** 履歴の論文を開く（サーバーが動いていなくても読める） */
-  async function openPaper(rec: PaperRecord) {
-    if (busy) return
-    const f = await loadFile(rec).catch(() => null)
-    if (!f) {
+  /** 履歴の論文を開く */
+  async function openPaper(item: PaperSummary) {
+    if (busy || !store) return
+    const [rec, f] = await Promise.all([
+      store.get(item.id).catch(() => null),
+      store.pdf(item).catch(() => null),
+    ])
+    if (!rec || !f) {
       setError(t.historyOpenFailed)
       return
     }
     abortRef.current?.abort()
     setShowStorage(false)
-    paperRef.current = { id: rec.id, name: rec.name, url: rec.url, createdAt: rec.createdAt }
+    paperRef.current = { store, rec: { id: rec.id, name: rec.name, url: rec.url, createdAt: rec.createdAt } }
     savedRef.current = JSON.stringify([rec.translations, rec.summary, rec.terms])
     setHistoryFailed(false)
     setDocFile(f)
@@ -436,9 +473,9 @@ export default function App() {
     setStage(rec.translations.every((tr) => tr !== null) ? 'done' : 'error')
   }
 
-  async function removePaper(rec: PaperRecord) {
-    if (!window.confirm(t.historyConfirmDelete(rec.name))) return
-    await deletePaper(rec.id).catch(() => {})
+  async function removePaper(item: PaperSummary) {
+    if (!store || !window.confirm(t.historyConfirmDelete(item.name))) return
+    await store.remove(item.id).catch(() => setError(t.historyDeleteFailed))
     refreshHistory()
   }
 
@@ -562,10 +599,13 @@ export default function App() {
         {topbar}
         {error && <div className="notice error">{error}</div>}
         <StorageView
-          records={history}
+          papers={history}
+          info={storageInfo}
+          store={store}
           onOpen={openPaper}
           onDelete={removePaper}
           onChanged={refreshHistory}
+          onError={setError}
           onClose={() => setShowStorage(false)}
           t={t}
           uiLang={uiLang}
@@ -710,7 +750,7 @@ export default function App() {
                   {t.storageLink}
                 </button>
               </div>
-              <p className="muted hint">{t.historyNote}</p>
+              <p className="muted hint">{store?.kind === 'server' ? t.historyNoteServer : t.historyNote}</p>
               <ul>
                 {history.map((rec) => (
                   <li key={rec.id}>
@@ -722,12 +762,9 @@ export default function App() {
                           timeStyle: 'short',
                         })}
                         {' ・ '}
-                        {t.sourceLangName} → {langLabel(rec.doc.target_lang, uiLang)}
+                        {t.sourceLangName} → {langLabel(rec.targetLang, uiLang)}
                         {' ・ '}
-                        {t.historyProgress(
-                          rec.translations.filter((tr) => tr !== null).length,
-                          rec.translations.length,
-                        )}
+                        {t.historyProgress(rec.translated, rec.paragraphs)}
                       </span>
                     </button>
                     <button

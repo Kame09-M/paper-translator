@@ -54,11 +54,17 @@ const ja = {
     'このブラウザに保存されています（サーバーが止まっていても読めます）。別のPCやブラウザからは見られません。',
   historyProgress: (done: number, total: number) =>
     done === total ? `${total} 段落` : `${done} / ${total} 段落（途中）`,
+  historyNoteServer: 'この Mac のファイル（SQLite）に保存されています。どのブラウザから開いても見られます。',
+  historyDeleteFailed: '削除できませんでした。サーバーが動いているか確認してください。',
   historyDelete: '履歴から削除',
   storageLink: '保存データを見る',
   storageTitle: '保存データ',
   storageNote:
     'このブラウザの IndexedDB に保存している内容です（サーバーには送っていません）。別のブラウザやアドレスからは見えません。',
+  storageNoteServer:
+    'この Mac のファイル（SQLite）に保存している内容です。どのブラウザから開いても同じものが見えます。',
+  storageFileSize: '保存ファイルの大きさ',
+  storagePath: '保存場所',
   storageBack: '← 戻る',
   storagePapers: '論文',
   storagePdfTotal: 'PDF の合計',
@@ -88,7 +94,7 @@ const ja = {
   historyConfirmDelete: (name: string) => `「${name}」を履歴から削除しますか？`,
   historyOpenFailed: '履歴の PDF を開けませんでした。',
   historyFailed:
-    'この論文を履歴に保存できませんでした（ブラウザの保存領域が使えないか、容量が足りません）。この画面を閉じるまでは読めます。',
+    'この論文を履歴に保存できませんでした（サーバーが止まったか、保存先の容量が足りません）。この画面を閉じるまでは読めます。',
   summaryNotSaved: '要約は保存されていません。',
   confirmAbort: '翻訳を中止して、別の論文を読み込みますか？',
   tabSummary: '論文の要約',
@@ -191,11 +197,17 @@ const en: Messages = {
     'Saved in this browser (readable even when the server is down). Not visible from other computers or browsers.',
   historyProgress: (done: number, total: number) =>
     done === total ? `${total} paragraphs` : `${done} / ${total} paragraphs (incomplete)`,
+  historyNoteServer: 'Saved in a file (SQLite) on this Mac. Visible from any browser.',
+  historyDeleteFailed: 'Could not delete. Check that the server is running.',
   historyDelete: 'Remove from history',
   storageLink: 'View stored data',
   storageTitle: 'Stored data',
   storageNote:
     'What is stored in this browser (IndexedDB). Nothing here is sent to the server, and other browsers or addresses cannot see it.',
+  storageNoteServer:
+    'What is stored in a file (SQLite) on this Mac. Every browser that opens this app sees the same data.',
+  storageFileSize: 'File size',
+  storagePath: 'Location',
   storageBack: '← Back',
   storagePapers: 'Papers',
   storagePdfTotal: 'PDFs in total',
@@ -225,7 +237,7 @@ const en: Messages = {
   historyConfirmDelete: (name: string) => `Remove "${name}" from the history?`,
   historyOpenFailed: 'Could not open the PDF from the history.',
   historyFailed:
-    'Could not save this paper to the history (browser storage is unavailable or full). You can keep reading until you close this page.',
+    'Could not save this paper to the history (the server stopped, or storage is unavailable or full). You can keep reading until you close this page.',
   summaryNotSaved: 'The summary was not saved.',
   confirmAbort: 'Stop translating and load another paper?',
   tabSummary: 'Summary',

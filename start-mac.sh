@@ -41,4 +41,5 @@ echo "== http://localhost:$PORT を開いてください（止めるときは Ct
   sleep 1
 done) &
 cd backend
-MOCK=0 exec ".venv-mac/bin/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT"
+# 翻訳した論文はこの Mac の SQLite に保存する（~/Library/Application Support/PaperNavi/papernavi.sqlite3）
+MOCK=0 PAPERNAVI_LIBRARY=1 exec ".venv-mac/bin/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT"

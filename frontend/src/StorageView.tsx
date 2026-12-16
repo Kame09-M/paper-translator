@@ -1,59 +1,51 @@
-import { useEffect, useState } from 'react'
-import { clearAll, fileSizes, type PaperRecord } from './history'
+import type { PaperStore, PaperSummary, StorageInfo } from './history'
 import type { Messages, UiLang } from './i18n'
 import { langLabel } from './languages'
 
 /** バイト数を読みやすくする */
-function formatBytes(n: number): string {
+function formatBytes(n: number | null | undefined): string {
+  if (n == null) return '—'
   if (n < 1024) return `${n} B`
   if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`
   if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`
   return `${(n / 1024 ** 3).toFixed(1)} GB`
 }
 
-const textBytes = (v: unknown) => new Blob([JSON.stringify(v)]).size
-
-/** 保存データ（このブラウザの IndexedDB）の中身を一覧で見る画面 */
+/** 保存データ（サーバーの SQLite、またはこのブラウザの IndexedDB）の中身を一覧で見る画面 */
 export default function StorageView({
-  records,
+  papers,
+  info,
+  store,
   onOpen,
   onDelete,
   onChanged,
+  onError,
   onClose,
   t,
   uiLang,
 }: {
-  records: PaperRecord[]
-  onOpen: (rec: PaperRecord) => void
-  onDelete: (rec: PaperRecord) => void
+  papers: PaperSummary[]
+  info: StorageInfo | null
+  store: PaperStore | null
+  onOpen: (p: PaperSummary) => void
+  onDelete: (p: PaperSummary) => void
   onChanged: () => void
+  onError: (msg: string) => void
   onClose: () => void
   t: Messages
   uiLang: UiLang
 }) {
-  const [sizes, setSizes] = useState<Map<string, number>>(new Map())
-  const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null)
-  const [persisted, setPersisted] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    fileSizes()
-      .then(setSizes)
-      .catch(() => setSizes(new Map()))
-    navigator.storage
-      ?.estimate?.()
-      .then((e) => setUsage({ used: e.usage ?? 0, quota: e.quota ?? 0 }))
-      .catch(() => setUsage(null))
-    navigator.storage
-      ?.persisted?.()
-      .then(setPersisted)
-      .catch(() => setPersisted(null))
-  }, [records])
 
   const date = (ms: number) =>
     new Date(ms).toLocaleString(uiLang === 'ja' ? 'ja-JP' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
   /** 1件分を JSON で保存する（PDF 本体は含めない） */
-  const exportJson = (rec: PaperRecord) => {
+  const exportJson = async (item: PaperSummary) => {
+    const rec = await store?.get(item.id).catch(() => null)
+    if (!rec) {
+      onError(t.historyOpenFailed)
+      return
+    }
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' }))
     a.download = `${rec.name.replace(/\.pdf$/i, '')}.${rec.doc.target_lang}.json`
@@ -62,12 +54,13 @@ export default function StorageView({
   }
 
   const removeAll = async () => {
-    if (!window.confirm(t.storageConfirmClear(records.length))) return
-    await clearAll().catch(() => {})
+    if (!store || !window.confirm(t.storageConfirmClear(papers.length))) return
+    await store.clear().catch(() => onError(t.historyDeleteFailed))
     onChanged()
   }
 
-  const totalPdf = [...sizes.values()].reduce((a, b) => a + b, 0)
+  const totalPdf = papers.reduce((a, p) => a + (p.pdfBytes ?? 0), 0)
+  const records = papers
 
   return (
     <section className="storage">
@@ -77,7 +70,7 @@ export default function StorageView({
           {t.storageBack}
         </button>
       </div>
-      <p className="muted hint">{t.storageNote}</p>
+      <p className="muted hint">{info?.kind === 'server' ? t.storageNoteServer : t.storageNote}</p>
 
       <dl className="storage-summary">
         <div>
@@ -88,19 +81,33 @@ export default function StorageView({
           <dt>{t.storagePdfTotal}</dt>
           <dd>{formatBytes(totalPdf)}</dd>
         </div>
-        {usage && (
-          <div>
-            <dt>{t.storageUsage}</dt>
-            <dd>
-              {formatBytes(usage.used)} / {formatBytes(usage.quota)}
-            </dd>
-          </div>
+        {info?.kind === 'server' && (
+          <>
+            <div>
+              <dt>{t.storageFileSize}</dt>
+              <dd>{formatBytes(info.usedBytes)}</dd>
+            </div>
+            <div className="wide">
+              <dt>{t.storagePath}</dt>
+              <dd className="path">{info.path}</dd>
+            </div>
+          </>
         )}
-        {persisted !== null && (
-          <div>
-            <dt>{t.storagePersisted}</dt>
-            <dd>{persisted ? t.storagePersistedYes : t.storagePersistedNo}</dd>
-          </div>
+        {info?.kind === 'browser' && (
+          <>
+            <div>
+              <dt>{t.storageUsage}</dt>
+              <dd>
+                {formatBytes(info.usedBytes)} / {formatBytes(info.quotaBytes)}
+              </dd>
+            </div>
+            {info.persisted != null && (
+              <div>
+                <dt>{t.storagePersisted}</dt>
+                <dd>{info.persisted ? t.storagePersistedYes : t.storagePersistedNo}</dd>
+              </div>
+            )}
+          </>
         )}
       </dl>
 
@@ -124,7 +131,6 @@ export default function StorageView({
             </thead>
             <tbody>
               {records.map((rec) => {
-                const done = rec.translations.filter((tr) => tr !== null).length
                 return (
                   <tr key={rec.id}>
                     <td className="name">
@@ -146,20 +152,20 @@ export default function StorageView({
                           <dt>{t.storageCreated}</dt>
                           <dd>{date(rec.createdAt)}</dd>
                           <dt>{t.storagePages}</dt>
-                          <dd>{rec.doc.pages.length}</dd>
+                          <dd>{rec.pages}</dd>
                           <dt>{t.storageColTerms}</dt>
-                          <dd>{rec.terms.length ? rec.terms.map((x) => x.term).join(', ') : '—'}</dd>
+                          <dd>{rec.terms.length ? rec.terms.join(', ') : '—'}</dd>
                         </dl>
                       </details>
                     </td>
-                    <td>{langLabel(rec.doc.target_lang, uiLang)}</td>
+                    <td>{langLabel(rec.targetLang, uiLang)}</td>
                     <td className="num">
-                      {done} / {rec.translations.length}
+                      {rec.translated} / {rec.paragraphs}
                     </td>
-                    <td>{rec.summary ? t.storageYes : '—'}</td>
+                    <td>{rec.hasSummary ? t.storageYes : '—'}</td>
                     <td className="num">{rec.terms.length}</td>
-                    <td className="num">{sizes.has(rec.id) ? formatBytes(sizes.get(rec.id) ?? 0) : '—'}</td>
-                    <td className="num">{formatBytes(textBytes(rec))}</td>
+                    <td className="num">{formatBytes(rec.pdfBytes)}</td>
+                    <td className="num">{formatBytes(rec.dataBytes)}</td>
                     <td className="nowrap">{date(rec.updatedAt)}</td>
                     <td className="actions">
                       <button className="btn secondary" onClick={() => onOpen(rec)}>
