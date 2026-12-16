@@ -117,3 +117,34 @@ def test_mount_frontend_skips_missing_dist(tmp_path):
     from app.main import mount_frontend
 
     assert mount_frontend(FastAPI(), tmp_path / "no-such-dir") is False
+
+
+def test_export_pdf_replaces_paragraph_with_translation(sample_pdf):
+    import json
+
+    import fitz
+
+    files = {"file": ("sample.pdf", sample_pdf, "application/pdf")}
+    para = client.post("/api/prepare", files=files).json()["paragraphs"][0]
+    res = client.post(
+        "/api/export-pdf",
+        files=files,
+        data={
+            "paragraphs": json.dumps(
+                [{"page": para["page"], "bbox": para["bbox"], "translation": "注意機構を<使う>。"}]
+            )
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"] == "application/pdf"
+    text = fitz.open(stream=res.content, filetype="pdf")[0].get_text()
+    assert "注意機構を<使う>。" in text
+    assert "Transformer" not in text  # 原文は消えている
+    assert len(res.content) < 1_000_000  # フォントは使った文字だけ
+
+
+def test_export_pdf_rejects_bad_paragraphs(sample_pdf):
+    files = {"file": ("sample.pdf", sample_pdf, "application/pdf")}
+    assert client.post("/api/export-pdf", files=files, data={"paragraphs": "x"}).status_code == 400
+    bad = '[{"page": 0, "bbox": [1, 2], "translation": "a"}]'
+    assert client.post("/api/export-pdf", files=files, data={"paragraphs": bad}).status_code == 400

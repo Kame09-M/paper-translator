@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** 説明を取得した語（この画面を開いている間だけ保持する。用語説明 API の結果そのまま） */
+/** 説明を取得した語（用語説明 API の結果そのまま。取得できたものは履歴にも保存する） */
 export interface TermEntry {
   term: string
   status: 'loading' | 'done' | 'error'

@@ -18,6 +18,13 @@ export interface PrepareResponse {
   paragraphs: SourceParagraph[]
 }
 
+/** 訳文 PDF に入れる1段落（/api/export-pdf の paragraphs の要素） */
+export interface ExportParagraph {
+  page: number // 0 始まりのページ番号
+  bbox: [number, number, number, number] // prepare が返した段落の位置
+  translation: string
+}
+
 export interface HistoryPair {
   source: string
   translation: string
