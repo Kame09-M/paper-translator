@@ -1,5 +1,26 @@
 import type { Messages } from './i18n'
 import { isDummyExplanation, type TermEntry } from './terms'
+import type { ExplainSource } from './types'
+
+/** 説明のために調べた資料（番号は説明の中の [1] などに対応する） */
+export function SourceList({ sources, t }: { sources?: ExplainSource[]; t: Messages }) {
+  if (!sources || sources.length === 0) return null
+  return (
+    <div className="sources">
+      <span className="eyebrow">{t.sources}</span>
+      <ol>
+        {sources.map((s) => (
+          <li key={s.url}>
+            <a href={s.url} target="_blank" rel="noopener noreferrer">
+              {s.title}
+            </a>{' '}
+            <span className="muted">{s.kind === 'wikipedia' ? 'Wikipedia' : t.sourcePaper}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
 
 /** 選んだ語の説明（PC では右側の列、狭い画面では下から出るドロワー） */
 export default function TermPanel({
@@ -37,6 +58,7 @@ export default function TermPanel({
                 <p className="notice warn">{t.explainDummy}</p>
               )}
               <p className="term-body">{entry.explanation}</p>
+              <SourceList sources={entry.sources} t={t} />
             </>
           )}
           {entry.contexts.length > 0 && (

@@ -3,7 +3,7 @@ import ParallelView from './ParallelView'
 import PdfPages from './PdfPages'
 import StorageView from './StorageView'
 import SummaryView from './SummaryView'
-import TermPanel from './TermPanel'
+import TermPanel, { SourceList } from './TermPanel'
 import { explainTerm, exportPdf, fetchPdf, health, prepare, summarize, translateBatch } from './api'
 import {
   browserStore,
@@ -569,7 +569,7 @@ export default function App() {
     ])
     try {
       const res = await explainTerm(apiUrl, { term, target_lang: doc.target_lang, contexts }, geminiKey)
-      update({ status: 'done', explanation: res.explanation })
+      update({ status: 'done', explanation: res.explanation, sources: res.sources ?? [] })
     } catch (e) {
       update({ status: 'error', explanation: friendlyError(e, t) })
     }
@@ -971,10 +971,13 @@ export default function App() {
                   </p>
                 )}
                 {x.status === 'done' && (
-                  <p>
-                    {isDummyExplanation(x.explanation) && <span className="chip warn">{t.dummy}</span>}{' '}
-                    {x.explanation}
-                  </p>
+                  <>
+                    <p className="term-body">
+                      {isDummyExplanation(x.explanation) && <span className="chip warn">{t.dummy}</span>}{' '}
+                      {x.explanation}
+                    </p>
+                    <SourceList sources={x.sources} t={t} />
+                  </>
                 )}
               </li>
             ))}

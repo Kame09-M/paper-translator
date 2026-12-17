@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { ExplainSource } from './types'
 
 /** 説明を取得した語（用語説明 API の結果そのまま。取得できたものは履歴にも保存する） */
 export interface TermEntry {
@@ -6,6 +7,7 @@ export interface TermEntry {
   status: 'loading' | 'done' | 'error'
   explanation: string
   contexts: string[] // 説明の根拠として API に渡した段落
+  sources?: ExplainSource[] // 説明のために調べた資料（Wikipedia・論文）。古い履歴には無い
 }
 
 export const normalizeTerm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()

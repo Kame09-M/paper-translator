@@ -103,7 +103,9 @@ def test_gemini_key_header_is_passed_to_services(monkeypatch):
         summarize, "summarize_paper", lambda ps, lang, api_key=None: seen.setdefault("s", api_key)
     )
     monkeypatch.setattr(
-        explain, "explain_term", lambda t, lang, ctx, api_key=None: seen.setdefault("e", api_key)
+        explain,
+        "explain_term",
+        lambda t, lang, ctx, api_key=None: {"explanation": seen.setdefault("e", api_key)},
     )
     headers = {"X-Gemini-Api-Key": "key-from-ui"}
     client.post("/api/summarize", json={"target_lang": "ja", "paragraphs": ["a"]}, headers=headers)
@@ -198,7 +200,14 @@ def test_library_add_update_get_delete(monkeypatch, tmp_path, sample_pdf):
     assert paper["doc"] == doc
     pid = paper["id"]
 
-    term = {"term": "attention", "status": "done", "explanation": "注意。", "contexts": ["c"]}
+    source = {"kind": "wikipedia", "title": "Attention", "url": "https://w/A"}
+    term = {
+        "term": "attention",
+        "status": "done",
+        "explanation": "注意。",
+        "contexts": ["c"],
+        "sources": [source],
+    }
     body = {"translations": ["訳。"], "summary": "要約", "terms": [term]}
     assert c.put(f"/api/library/{pid}", json=body).status_code == 204
 

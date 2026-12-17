@@ -9,7 +9,7 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
                ├─translate.py（16段落ずつまとめて訳す。直前の段落も用語集も渡さない）──▶ 段落ごとの訳
                └─summarize.py（論文全体を1回で Gemini に渡す）──▶ [研究背景]〜[結論] の要約
 
-語を選択 →「この用語のこの論文での意味を説明」──explain.py（選んだ位置の段落＋その語を含む段落）──▶ 説明
+語を選択 →「この用語のこの論文での意味を説明」──explain.py（Wikipedia・OpenAlex で調べた資料＋選んだ位置の段落＋その語を含む段落）──▶ 説明と資料のリンク
 ```
 
 - 2026-11-21 方針変更: 自動の用語集（頻度で用語を選び訳語を固定）は選ぶ語のセンスが悪かったのでやめた。
@@ -40,7 +40,7 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
   「usage tier などで変わり、Google AI Studio で確認できる」とある。自分のプロジェクトの値は AI Studio の rate limit の画面で見る
 - 上限は **API キーごとではなくプロジェクトごと**。1日の上限（RPD）は太平洋時間の午前0時（日本時間の17時、夏時間は16時）にリセット
 - 上限を超えると rate limit のエラーになる（公式にはコードの記載なし）。今の `llm.py` は再試行しないので、画面に「要約を取得できませんでした」と出る
-- このアプリの呼び出し回数: 要約は論文1本で**1回**（全段落を1回で渡す）、用語説明は語を選ぶたびに1回。
+- このアプリの呼び出し回数: 要約は論文1本で**1回**（全段落を1回で渡す）、用語説明は語を選ぶたびに**2回**（検索語づくりと説明）。
   1日に数本の論文を読む程度なら回数の上限には届きにくい見込み。ただし要約は論文全体（1〜2万トークン程度）を1回で送るので、
   1分あたりのトークン数（TPM）の上限が小さいと引っかかる可能性がある（実測していない）
 
@@ -78,7 +78,7 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 | POST | `/api/translate-batch` | JSON: `{texts[], target_lang}`（最大32段落） | `{translations[]}`（同じ順） | Mac で16段落あたり約10秒 |
 | POST | `/api/translate-paragraph` | JSON: `{text, target_lang, history[]}` | `{translation}` | 画面は使わない（比較用に残す） |
 | POST | `/api/summarize` | JSON: `{target_lang, paragraphs[]}`（原文） | `{summary}`（6項目のテキスト） | LLM API 次第 |
-| POST | `/api/explain` | JSON: `{term, target_lang, contexts[]}` | `{term, explanation}` | LLM API 次第 |
+| POST | `/api/explain` | JSON: `{term, target_lang, contexts[]}` | `{term, explanation, sources[]}`（`sources`: `{kind, title, url}`。説明の中の `[n]` は n 番目） | 数秒（検索＋LLM API） |
 | GET | `/api/library` | なし | `{papers[], path, bytes}`（一覧。訳の本文は含めない） | 一瞬 |
 | POST | `/api/library` | multipart: `file`（PDF）, `name`, `url`, `doc`（prepare の結果の JSON 文字列） | 保存した1件 | 一瞬 |
 | GET | `/api/library/{id}`, `/api/library/{id}/pdf` | なし | 保存した1件 / PDF | 一瞬 |
@@ -114,6 +114,25 @@ PDF ──pdf.py──▶ 段落リスト（ページ番号・位置つき）
 - 語の選択: 原文は pdf.js のテキスト層、訳は重ねた訳文で選べる。選ぶとボタンが出る
 - `contexts[]`（explain の入力）: 画面が集める。選んだ位置の段落を先頭に、その語を原文か訳に含む段落を最大3つ。
   訳があれば「原文: … / 訳: …」の形（`frontend/src/selection.ts` の `buildContexts`）
+
+## 用語説明のリサーチ（`services/research.py`, `services/explain.py`）
+
+以前は段落だけを根拠にしていたため、タイトルにしか出てこない語などは「段落からは分からない」としか言えなかった。
+そこで、無料・キーなしの公開資料で調べてから説明させる。
+
+1. Gemini に検索語を2つ作らせる: 論文での英語の言い方（例: Bayesian mixture Hawkes model）と、
+   Wikipedia で引く一般的な概念名（例: Hawkes process）。選んだ語が訳文（日本語）でも英語で調べられる
+2. 英語版 Wikipedia（検索 → 上位ページの要約）と OpenAlex（論文のタイトルと要旨）を並行して調べる（1〜2秒）。
+   Wikipedia は全文検索なので、タイトルが検索語と1語も重ならないページは捨てる（長い語だと「量子力学」などが来た）
+3. 資料・Gemini の知識・段落をもとに「一般的な意味」と「この論文での使われ方」を書かせる。
+   資料を根拠にした文には `[1]` などを付けさせ、引用された資料だけを番号を振り直して画面に出す（リンクつき）
+
+- 外に送るのは検索語だけで、論文の本文は送らない。失敗・時間切れ（8秒）の資料は使わずに説明する
+- Gemini の検索機能（Grounding with Google Search）は使わない: `gemini-3.5-flash-lite` の無料枠では使えない
+  （有料枠で月 5,000 回まで無料、その後 1,000 回あたり $14。公式の料金ページ、2026-12 確認）
+- arXiv と Semantic Scholar の API は、キーなしだと 429（回数制限）で断られることが多かったので使わない
+- OpenAlex はキーなしだと1日の上限がある（応答ヘッダー `x-ratelimit-remaining`。検索1回で 10 減り、試したときの残りは 990）。
+  上限に達すると論文の資料が無くなるだけで、説明は出る
 
 ## 担当の境界
 

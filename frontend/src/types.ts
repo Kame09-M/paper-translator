@@ -64,9 +64,17 @@ export interface ExplainRequest {
   contexts: string[] // 選んだ語が出てくる段落（原文。訳があれば添える）
 }
 
+/** 説明のために調べた資料（説明の中の [n] は sources の n 番目） */
+export interface ExplainSource {
+  kind: string // 'wikipedia' か 'paper'（OpenAlex で見つけた論文）
+  title: string
+  url: string
+}
+
 export interface ExplainResponse {
   term: string
   explanation: string
+  sources: ExplainSource[]
 }
 
 export interface HealthResponse {
@@ -82,6 +90,7 @@ export interface TermRecord {
   status: string
   explanation: string
   contexts: string[]
+  sources?: ExplainSource[] // 調べた資料（リサーチ機能より前に保存した語には無い）
 }
 
 export interface LibraryPaper {
