@@ -16,7 +16,7 @@ import {
 import { loadUiLang, MESSAGES, saveUiLang, type Messages, type UiLang } from './i18n'
 import { LANGUAGES, langLabel } from './languages'
 import { buildContexts, paragraphAtSelection } from './selection'
-import { isDummyExplanation, normalizeTerm, termPattern, type TermEntry } from './terms'
+import { isDummyExplanation, isDummySummary, normalizeTerm, termPattern, type TermEntry } from './terms'
 import type { PrepareResponse } from './types'
 
 // 開発中（Vite の dev サーバー）は手元の API。ビルドして Colab から配信したときは、
@@ -430,6 +430,17 @@ export default function App() {
     setStage('done')
   }
 
+  /** 要約だけ取り直す（翻訳中ならその処理といっしょに止まるよう、同じ controller を使う） */
+  function retrySummary() {
+    if (!doc) return
+    let controller = abortRef.current
+    if (!busy || !controller || controller.signal.aborted) {
+      controller = new AbortController()
+      abortRef.current = controller
+    }
+    fetchSummary(doc, controller)
+  }
+
   /** 途中で止まった翻訳の続きを訳す（エラーで止まったとき、履歴から開いたとき） */
   async function resume() {
     if (!doc || busy) return
@@ -439,7 +450,7 @@ export default function App() {
     saveApiUrl(apiUrl)
     setError('')
     setStage('translating')
-    if (!summary) fetchSummary(doc, controller)
+    if (!summary || isDummySummary(summary)) fetchSummary(doc, controller)
     await translateRest(doc, translations, controller)
   }
 
@@ -858,7 +869,13 @@ export default function App() {
 
       {/* タブは hidden で隠すだけにして、切り替えても表示中の状態（PDF の描画・スクロール）を保つ */}
       <section hidden={tab !== 'summary'} className="tab-panel">
-        <SummaryView status={summaryStatus} summary={summary} error={summaryError} t={t} />
+        <SummaryView
+          status={summaryStatus}
+          summary={summary}
+          error={summaryError}
+          onRetry={retrySummary}
+          t={t}
+        />
       </section>
 
       <section hidden={tab !== 'full'} className="tab-panel">
