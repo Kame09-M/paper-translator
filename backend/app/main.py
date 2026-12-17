@@ -4,7 +4,7 @@
 1. POST /api/prepare で段落（ページ番号・位置つき）を受け取る
 2. POST /api/summarize を並行して呼ぶ（[研究背景]〜[結論] の要約）
 3. POST /api/translate-batch に段落を16個ずつ順に送る（直前の段落は渡さない）
-4. 読み手が語を選んだら POST /api/explain で、その論文での意味を説明する
+4. 読み手が語を選んだら POST /api/explain で説明する（Wikipedia と OpenAlex で調べ、資料も返す）
 5. 「訳文PDFをダウンロード」で POST /api/export-pdf に元の PDF と訳を送り、訳を入れた PDF を受け取る
 
 翻訳した論文の保存（手元の Mac で PAPERNAVI_LIBRARY=1 のとき。/api/health の library が true）:
@@ -247,8 +247,8 @@ def summarize_paper(
 def explain_term(
     req: ExplainRequest, x_gemini_api_key: GeminiKeyHeader = Header(default=None)
 ) -> ExplainResponse:
-    text = explain.explain_term(req.term, req.target_lang, req.contexts, api_key=x_gemini_api_key)
-    return ExplainResponse(term=req.term, explanation=text)
+    res = explain.explain_term(req.term, req.target_lang, req.contexts, api_key=x_gemini_api_key)
+    return ExplainResponse(term=req.term, **res)
 
 
 def mount_frontend(target: FastAPI, dist: Path) -> bool:

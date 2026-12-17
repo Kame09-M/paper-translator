@@ -76,9 +76,18 @@ class ExplainRequest(BaseModel):
     contexts: list[str]  # 選んだ語が出てくる段落（原文。訳があれば添える）
 
 
+class ExplainSource(BaseModel):
+    """説明のために調べた資料（説明の中の [n] は sources の n 番目）"""
+
+    kind: str  # "wikipedia" か "paper"（OpenAlex で見つけた論文）
+    title: str
+    url: str
+
+
 class ExplainResponse(BaseModel):
     term: str
     explanation: str
+    sources: list[ExplainSource] = []
 
 
 class HealthResponse(BaseModel):
@@ -98,6 +107,7 @@ class TermRecord(BaseModel):
     status: str
     explanation: str
     contexts: list[str]
+    sources: list[ExplainSource] = []  # 調べた資料（リサーチ機能より前に保存した語には無い）
 
 
 class LibraryPaper(BaseModel):

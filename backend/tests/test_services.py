@@ -113,3 +113,54 @@ def test_merge_split_blocks_keeps_separate_paragraphs():
         pdf.Block(bbox=(108, 312, 504, 400), raw="Parser Training WSJ 23 F1\n88.3 90.4 91.7 92.1"),
     ]
     assert pdf.merge_split_blocks(blocks) == blocks
+
+
+# ---------- 用語説明のリサーチ（通信は偽物にする） ----------
+
+
+def test_research_reads_wikipedia_and_openalex(monkeypatch):
+    from app.services import research
+
+    def fake_get(url):
+        if "rest.php/v1/search" in url:
+            pages = [
+                {"key": "Hawkes_process", "title": "Hawkes process"},
+                {"key": "X_process", "title": "X process"},
+                {"key": "Quantum_mechanics", "title": "Quantum mechanics"},  # 語が重ならない
+            ]
+            return {"pages": pages}
+        if "page/summary/Hawkes_process" in url:
+            return {
+                "type": "standard",
+                "title": "Hawkes process",
+                "extract": "A self-exciting process.",
+                "content_urls": {"desktop": {"page": "https://en.wikipedia.org/wiki/Hawkes_process"}},
+            }
+        if "page/summary/X_process" in url:
+            return {"type": "disambiguation", "extract": "X may refer to"}
+        if "api.openalex.org" in url:
+            inverted = {"We": [0], "mix": [1], "Hawkes": [2]}
+            return {
+                "results": [
+                    {"title": "Mixture", "publication_year": 2017, "doi": "https://doi.org/1",
+                     "abstract_inverted_index": inverted},
+                    {"title": "No abstract", "doi": "https://doi.org/2",
+                     "abstract_inverted_index": None},
+                ]
+            }
+        raise AssertionError(url)
+
+    monkeypatch.setattr(research, "_get_json", fake_get)
+    out = research.search("Hawkes processes")
+    assert out == [
+        {"kind": "wikipedia", "title": "Hawkes process",
+         "url": "https://en.wikipedia.org/wiki/Hawkes_process", "text": "A self-exciting process."},
+        {"kind": "paper", "title": "Mixture (2017)", "url": "https://doi.org/1",
+         "text": "We mix Hawkes"},
+    ]
+
+
+def test_research_returns_empty_when_offline():
+    from app.services import research
+
+    assert research.search("anything", "thing") == []  # conftest で通信できない

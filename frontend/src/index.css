@@ -976,6 +976,23 @@ mark.term.active {
 
 .term-body {
   margin: 0 0 12px;
+  white-space: pre-line; /* 「一般的な意味」と「この論文での使われ方」の間の空行を残す */
+}
+
+.sources {
+  margin: 0 0 12px;
+  font-size: 0.85em;
+}
+
+.sources ol {
+  margin: 4px 0 0;
+  padding-left: 1.6em;
+}
+
+.sources li {
+  margin: 2px 0;
+  padding: 0;
+  overflow-wrap: anywhere;
 }
 
 .term-panel-empty p {
@@ -1039,7 +1056,7 @@ mark.term.active {
   max-width: 900px;
 }
 
-.term-list li {
+.term-list > li {
   padding: 14px 20px;
 }
 

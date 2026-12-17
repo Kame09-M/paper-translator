@@ -140,6 +140,8 @@ const ja = {
   explainFailed: '説明を取得できませんでした: ',
   explainDummy: 'ダミーの説明です（MOCK モード、または Gemini API キーが未設定）。',
   evidence: (n: number) => `根拠にした段落（${n}）`,
+  sources: '調べた資料',
+  sourcePaper: '論文',
   panelEmpty1a: '分からない語を原文または訳文の上で',
   panelEmpty1b: 'ドラッグして選択',
   panelEmpty1c: 'し、表示されるボタンを押すと、その語の「この論文での意味」をここに表示します。',
@@ -282,6 +284,8 @@ const en: Messages = {
   explainFailed: 'Could not get the explanation: ',
   explainDummy: 'Dummy explanation (MOCK mode, or no Gemini API key is set).',
   evidence: (n: number) => `Paragraphs used as evidence (${n})`,
+  sources: 'Sources',
+  sourcePaper: 'Paper',
   panelEmpty1a: '',
   panelEmpty1b: 'Select a word',
   panelEmpty1c:

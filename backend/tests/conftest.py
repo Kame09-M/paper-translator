@@ -40,3 +40,14 @@ def sample_pdf() -> bytes:
         "Transformer models use attention. The attention mechanism lets the "
         "transformer weigh tokens, and attention is computed in parallel."
     )
+
+
+@pytest.fixture(autouse=True)
+def no_research_network(monkeypatch):
+    """テストでは用語説明のリサーチ（Wikipedia・OpenAlex）に通信しない。資料は見つからない扱い"""
+    from app.services import research
+
+    def offline(url):
+        raise OSError("tests do not use the network")
+
+    monkeypatch.setattr(research, "_get_json", offline)
