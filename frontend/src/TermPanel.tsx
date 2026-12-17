@@ -26,10 +26,12 @@ export function SourceList({ sources, t }: { sources?: ExplainSource[]; t: Messa
 export default function TermPanel({
   entry,
   onClose,
+  onRetry,
   t,
 }: {
   entry: TermEntry | null
   onClose: () => void
+  onRetry: (entry: TermEntry) => void // 説明を取り直す
   t: Messages
 }) {
   return (
@@ -60,6 +62,11 @@ export default function TermPanel({
               <p className="term-body">{entry.explanation}</p>
               <SourceList sources={entry.sources} t={t} />
             </>
+          )}
+          {entry.status !== 'loading' && (
+            <button className="btn small" onClick={() => onRetry(entry)}>
+              {t.explainRetry}
+            </button>
           )}
           {entry.contexts.length > 0 && (
             <details className="evidence">
