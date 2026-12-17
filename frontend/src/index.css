@@ -1292,3 +1292,13 @@ mark.term.active {
 .summary-notice .btn {
   flex-shrink: 0;
 }
+
+.btn.small {
+  padding: 3px 10px;
+  font-size: 0.82em;
+  margin: 0 0 12px;
+}
+
+.term-list .btn.small {
+  margin: 8px 0 0;
+}

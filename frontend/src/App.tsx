@@ -561,18 +561,38 @@ export default function App() {
     if (existing && existing.status !== 'error') return // 説明済み（または生成中）ならそれを見せる
 
     const contexts = buildContexts(term, at, doc.paragraphs, translations)
-    const update = (patch: Partial<TermEntry>) =>
-      setTerms((ts) => ts.map((x) => (normalizeTerm(x.term) === key ? { ...x, ...patch } : x)))
     setTerms((ts) => [
       ...ts.filter((x) => normalizeTerm(x.term) !== key),
       { term, status: 'loading', explanation: '', contexts },
     ])
+    await fetchExplanation(term, contexts)
+  }
+
+  /** 説明を取りに行き、その語の項目を書き換える（項目はあらかじめ terms に入れておく） */
+  async function fetchExplanation(term: string, contexts: string[]) {
+    if (!doc) return
+    const key = normalizeTerm(term)
+    const update = (patch: Partial<TermEntry>) =>
+      setTerms((ts) => ts.map((x) => (normalizeTerm(x.term) === key ? { ...x, ...patch } : x)))
     try {
       const res = await explainTerm(apiUrl, { term, target_lang: doc.target_lang, contexts }, geminiKey)
       update({ status: 'done', explanation: res.explanation, sources: res.sources ?? [] })
     } catch (e) {
       update({ status: 'error', explanation: friendlyError(e, t) })
     }
+  }
+
+  /** 説明を取り直す（リサーチ機能より前の説明や、キーを入れる前のダミーの説明を新しくする）。
+   *  根拠の段落は前回と同じものを使い、一覧での位置も変えない */
+  async function retryTerm(entry: TermEntry) {
+    if (entry.status === 'loading') return
+    const key = normalizeTerm(entry.term)
+    setTerms((ts) =>
+      ts.map((x) =>
+        normalizeTerm(x.term) === key ? { ...x, status: 'loading', explanation: '', sources: [] } : x,
+      ),
+    )
+    await fetchExplanation(entry.term, entry.contexts)
   }
 
   const openTerm = (key: string) => {
@@ -947,7 +967,7 @@ export default function App() {
               </div>
             </div>
           </div>
-          <TermPanel entry={activeEntry} onClose={() => setActiveTerm(null)} t={t} />
+          <TermPanel entry={activeEntry} onClose={() => setActiveTerm(null)} onRetry={retryTerm} t={t} />
         </div>
         {activeEntry && <div className="drawer-backdrop" onClick={() => setActiveTerm(null)} />}
       </section>
@@ -978,6 +998,11 @@ export default function App() {
                     </p>
                     <SourceList sources={x.sources} t={t} />
                   </>
+                )}
+                {x.status !== 'loading' && (
+                  <button className="btn small" onClick={() => retryTerm(x)}>
+                    {t.explainRetry}
+                  </button>
                 )}
               </li>
             ))}
