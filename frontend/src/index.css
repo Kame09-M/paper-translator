@@ -1264,3 +1264,14 @@ mark.term.active {
     grid-template-columns: 1fr;
   }
 }
+
+.summary-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summary-notice .btn {
+  flex-shrink: 0;
+}

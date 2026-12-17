@@ -33,13 +33,20 @@ export default function SummaryView({
   status,
   summary,
   error,
+  onRetry,
   t,
 }: {
   status: 'loading' | 'done' | 'error'
   summary: string
   error: string
+  onRetry: () => void // 要約を取り直す（あとから API キーを入れたときなど）
   t: Messages
 }) {
+  const retry = (
+    <button className="btn" onClick={onRetry}>
+      {t.summaryRetry}
+    </button>
+  )
   if (status === 'loading') {
     return (
       <div className="state-box">
@@ -48,10 +55,15 @@ export default function SummaryView({
     )
   }
   if (status === 'error') {
-    return <div className="notice error">
-        {t.summaryFailed}
-        {error}
+    return (
+      <div className="notice error summary-notice">
+        <span>
+          {t.summaryFailed}
+          {error}
+        </span>
+        {retry}
       </div>
+    )
   }
   if (!summary.trim()) {
     return <div className="state-box">{t.summaryEmpty}</div>
@@ -61,7 +73,10 @@ export default function SummaryView({
   return (
     <div className="summary-view">
       {isDummySummary(summary) && (
-        <div className="notice warn">{t.summaryDummy}</div>
+        <div className="notice warn summary-notice">
+          <span>{t.summaryDummy}</span>
+          {retry}
+        </div>
       )}
       {sections ? (
         <div className="summary-grid">

@@ -124,7 +124,8 @@ const ja = {
   summaryFailed: '要約を取得できませんでした: ',
   summaryEmpty: '要約は空でした。',
   summaryDummy:
-    'これはダミーの要約です（サーバーが MOCK モード、または Gemini API キーが未設定）。本物の要約を出すには「接続設定」で API キーを入力してください。',
+    'これはダミーの要約です（サーバーが MOCK モード、または Gemini API キーが未設定）。本物の要約を出すには「接続設定」で API キーを入力し、「要約を取り直す」を押してください。',
+  summaryRetry: '要約を取り直す',
   // 対訳
   sourceColumn: (lang: string) => `原文（${lang}）`,
   targetColumn: (lang: string) => `訳文（${lang}）`,
@@ -267,7 +268,8 @@ const en: Messages = {
   summaryFailed: 'Could not get the summary: ',
   summaryEmpty: 'The summary was empty.',
   summaryDummy:
-    'This is a dummy summary (the server is in MOCK mode, or no Gemini API key is set). Enter an API key in Settings to get a real summary.',
+    'This is a dummy summary (the server is in MOCK mode, or no Gemini API key is set). Enter an API key in Settings, then press “Get summary again”.',
+  summaryRetry: 'Get summary again',
   sourceColumn: (lang: string) => `Original (${lang})`,
   targetColumn: (lang: string) => `Translation (${lang})`,
   cellTranslating: 'Translating…',
